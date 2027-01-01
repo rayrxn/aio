@@ -1,0 +1,23 @@
+name: Skill (suggest, report, remove) / Skill (usul, lapor, hapus)
+description: Suggest a skill, report a bad one, or ask for yours to be removed
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is this about? / Tentang apa?
+      options:
+        - Suggest a skill / Usul skill
+        - Report a bad or unsafe skill / Lapor skill buruk
+        - Remove my skill / Hapus skill saya
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Name or link / Nama atau tautan
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why? / Kenapa?

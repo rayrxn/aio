@@ -1,0 +1,16 @@
+name: Bug report / Laporan bug
+description: Something does not work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? / Apa yang terjadi?
+      description: What you typed, what you expected, and what you got. Leave out private data.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Claude Code version and system / Versi Claude Code dan sistem
+      placeholder: "output of claude --version, Windows 11"

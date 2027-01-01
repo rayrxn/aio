@@ -1,7 +1,7 @@
 {
   "name": "aio",
   "owner": {
-    "name": "AIO"
+    "name": "rayrxn"
   },
   "plugins": [
     {
@@ -9,5 +9,8 @@
       "source": "./",
       "description": "AIO: one command that finds the right skills for a task in a library of 5,000, and a side panel for limits, cost, tasks and skills. English and Indonesian."
     }
-  ]
+  ],
+  "metadata": {
+    "description": "AIO: one command that finds the right skills for a task in a library of 5,000, and a side panel for limits, cost, tasks and skills. English and Indonesian."
+  }
 }
