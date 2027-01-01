@@ -466,7 +466,7 @@ test('saver mode: each level says what it costs, hides connectors, tells Claude,
   expect(await hidden()).toEqual(['mail_copy', 'big', 'small'])
   await ui.press({ key: 'mcp-on-big' })
   expect(await hidden()).toEqual(['mail_copy', 'small'])
-  expect(JSON.stringify(await ui.drawn())).toMatch(/Hemat ±4\.000–5\.500/)
+  expect(JSON.stringify(await ui.drawn())).toMatch(/4\.000–5\.500/)
   await ui.press({ key: 'saver-off' })
   expect(await hidden()).toEqual([])
   await ui.press({ key: 'saver-low' })

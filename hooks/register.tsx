@@ -1429,28 +1429,29 @@ export const register: Register = on => {
         </Box>
 
         {!isOld && (
-          <Box {...card} borderColor={level === 'off' ? 'promptBorder' : 'success'}>
-            <Box justifyContent="space-between" alignItems="center">
-              <Text size="caption" dimColor>{say('MODE HEMAT TOKEN', 'SAVER MODE')}: {level === 'off' ? say('MATI', 'OFF') : level.toUpperCase()}</Text>
-              {level !== 'off' && <Button key="saver-off" label={say('Matikan', 'Turn off')} onPress={() => setSaver($, 'off')} />}
-            </Box>
-            {SAVERS.map(x => {
+          <Box {...card} gap={isTerminal ? 0 : 0.75} borderColor={level === 'off' ? 'promptBorder' : 'success'}>
+            <Text size="caption" dimColor>{say('MODE HEMAT TOKEN', 'SAVER MODE')}: {level === 'off' ? say('MATI', 'OFF') : level.toUpperCase()}</Text>
+            {SAVERS.map((x, i) => {
               const [name, does, effect] = SAVER_TEXT[x]
               const [least, most] = SAVE_RANGE[x]
               const gone = hiddenAt(x)
+              const isOn = level === x
               return (
-                <Box flexDirection="column">
-                  <Box justifyContent="space-between" alignItems="center">
-                    <Text bold color={level === x ? 'success' : undefined}>{level === x ? '● ' : ''}{name}</Text>
-                    {level !== x && <Button key={`saver-${x}`} label={say('Nyalakan', 'Turn on')} onPress={() => setSaver($, x)} />}
+                <Box flexDirection="column" gap={isTerminal ? 0 : 0.5}>
+                  {i > 0 && !isTerminal && <Box height={0.08} width="100%" backgroundColor="promptBorder" />}
+                  <Box justifyContent="space-between" alignItems="center" gap={1}>
+                    <Text size="heading" weight="semibold" bold color={isOn ? 'success' : undefined}>{isOn ? '● ' : ''}{name}</Text>
+                    <Button key={isOn ? 'saver-off' : `saver-${x}`} label={isOn ? say('Matikan', 'Turn off') : say('Nyalakan', 'Turn on')} onPress={() => setSaver($, isOn ? 'off' : x)} />
                   </Box>
-                  <Text>{say(`Hemat ±${count(least * 100)}–${count(most * 100)} dari tiap 10.000 token jawaban`, `Saves about ${count(least * 100)}–${count(most * 100)} of every 10,000 answer tokens`)}{gone.length > 0 ? say(`, dan konteks ±${count(weight(gone))} token lebih ringan (konektor: ${gone.length})`, `, and about ${count(weight(gone))} tokens less context (connectors: ${gone.length})`) : ''}</Text>
+                  <Text>{say('Hemat sekitar ', 'Saves about ')}<Text bold weight="semibold">{`${count(least * 100)}–${count(most * 100)}`}</Text>{say(' dari tiap 10.000 token jawaban', ' of every 10,000 answer tokens')}</Text>
+                  {gone.length > 0 && <Text>{say('Konteks lebih ringan sekitar ', 'Context lighter by about ')}<Text bold weight="semibold">{count(weight(gone))}</Text>{say(` token, ${gone.length} konektor disembunyikan`, ` tokens, connectors hidden: ${gone.length}`)}</Text>}
                   <Text size="footnote" dimColor>{does} {effect}</Text>
                 </Box>
               )
             })}
             {level !== 'off' && hiddenAt(level).length > 0 && (
-              <Box flexDirection="column" gap={isTerminal ? 0 : 0.25}>
+              <Box flexDirection="column" gap={isTerminal ? 0 : 0.5}>
+                {!isTerminal && <Box height={0.08} width="100%" backgroundColor="promptBorder" />}
                 <Text size="footnote" dimColor>{say('Konektor tersembunyi. Tekan untuk menyalakan lagi:', 'Hidden connectors. Press one to turn it on again:')}</Text>
                 <Box flexWrap="wrap" gap={isTerminal ? 1 : 0.5}>{hiddenAt(level).map(g => <Button key={`mcp-on-${g.server}`} label={`+ ${serverName(g)} (${g.names.length})`} onPress={() => keepServer($, g.server, true)} />)}</Box>
               </Box>

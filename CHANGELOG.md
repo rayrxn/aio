@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1 (2027-01-01)
+
+- Saver mode card: one button for each level, more space, and savings on their own lines
+
 ## 1.2.0 (2027-01-01)
 
 - Library grows from 5,000 to 34,707 skills, from 1,958 repositories. Ids from 1.1 stay the same

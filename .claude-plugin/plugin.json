@@ -1,6 +1,6 @@
 {
   "name": "skill-pilot",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "AIO: one command that finds the right skills for a task in a library of 34,707, installs the ones you want to keep, saves tokens, and shows limits, cost and tasks in a side panel. English and Indonesian.",
   "types": "./types/index.d.ts",
   "license": "MIT",
