@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { ToolGroup, Activity, Cost, Day, Done, Limit, Plan, PlanId, Queue, Run, Saved, Settings, SkillItem, Usage, View } from '../types'
+import type { ToolGroup, Activity, Cost, Day, Done, Limit, Plan, PlanId, Queue, Run, Saved, Settings, SkillItem, Usage, View, PluginRow } from '../types'
 
 const PANE = 'skill-pilot'
 // The panel as it was before 1.0: no library and no language choice. `/aio menu old` opens it.
@@ -29,7 +29,7 @@ const modes = atom({ plugin: 'skill-pilot', key: 'modes' } as const, [] as strin
 const history = atom({ plugin: 'skill-pilot', key: 'history' } as const, [] as Done[], { shape: 'history-2' })
 const activity = atom({ plugin: 'skill-pilot', key: 'activity' } as const, { label: '', steps: 0, files: [] } as Activity, { shape: 'activity-1' })
 // A copy of what $.store keeps across sessions, for drawing.
-const saved = atom({ plugin: 'skill-pilot', key: 'saved' } as const, { todos: [], days: [], skillUse: {}, costDays: [], weeks: [], hits: [], settings: { plan: 'auto', notify: true, stopAt: 90, lang: 'auto', saver: 'off' }, mcpUse: {}, mcpKeep: [] } as Saved, { shape: 'saved-4' })
+const saved = atom({ plugin: 'skill-pilot', key: 'saved' } as const, { todos: [], days: [], skillUse: {}, costDays: [], weeks: [], hits: [], settings: { plan: 'auto', notify: true, stopAt: 90, lang: 'auto', saver: 'off' }, mcpUse: {}, mcpKeep: [], skillsOff: [], skillsOn: [], pluginsOff: [] } as Saved, { shape: 'saved-5' })
 const taskDraft = atom({ plugin: 'skill-pilot', key: 'taskDraft' } as const, '', { shape: 'taskDraft-1' })
 const cost = atom({ plugin: 'skill-pilot', key: 'cost' } as const, { session: null, turnStart: null } as Cost, { shape: 'cost-1' })
 const queue = atom({ plugin: 'skill-pilot', key: 'queue' } as const, null as Queue | null, { shape: 'queue-1' })
@@ -37,6 +37,10 @@ const account = atom({ plugin: 'skill-pilot', key: 'account' } as const, null as
 const servers = atom({ plugin: 'skill-pilot', key: 'servers' } as const, [] as string[], { shape: 'servers-1' })
 const tools = atom({ plugin: 'skill-pilot', key: 'tools' } as const, [] as ToolGroup[], { shape: 'tools-1' })
 const idea = atom({ plugin: 'skill-pilot', key: 'idea' } as const, '', { shape: 'idea-1' })
+const plugins = atom({ plugin: 'skill-pilot', key: 'plugins' } as const, [] as PluginRow[], { shape: 'plugins-1' })
+// What the engine told of skills and connectors, kept whole here when Strict sends less of it.
+const listed = atom({ plugin: 'skill-pilot', key: 'listed' } as const, [] as string[], { shape: 'listed-1' })
+const notes = atom({ plugin: 'skill-pilot', key: 'notes' } as const, {} as Record<string, string>, { shape: 'notes-1' })
 const trimmed = atom({ plugin: 'skill-pilot', key: 'trimmed' } as const, 0, { shape: 'trimmed-1' })
 const parts = atom({ plugin: 'skill-pilot', key: 'parts' } as const, [] as { name: string; tokens: number }[], { shape: 'parts-1' })
 
@@ -321,10 +325,10 @@ const SAVE_ALWAYS = 'Never shorten or skip code, commands, paths, numbers, error
 const SAVE_RULES: Record<Exclude<Saver, 'off'>, string> = {
   low: 'Token saver: LOW. Answer first, in normal sentences. No greeting, recap or closing line. Read only the part of a file you need, and do not read it again.',
   balance: 'Token saver: BALANCE. Answer first, short sentences, each fact once, no greeting, recap or closer. Make the smallest change that fully solves the task; reuse what exists; add nothing that was not asked for. Search before reading, read parts of files, batch tool calls, and do not repeat a read. Load only skills that clearly fit, 3 at most. Start no subagent unless asked.',
-  strict: 'Token saver: STRICT. Answer in fragments, one word when one is enough; explain only when asked. Write the least code that fully solves the task and question parts it does not need. Search before reading, read only the lines you need, batch tool calls, never repeat a read, no text between tool calls. Load one skill at most unless the person names more. No subagents, no optional extras, no alternatives. Every round trip sends the whole conversation again, so plan first and put as much as possible in each one: chain commands, send independent calls together, print only the lines you need, and look at pictures once, several on one sheet. Final report: 6 lines at most, unless a warning or a question needs more.',
+  strict: 'Token saver: STRICT. Answer in fragments; explain only when asked; final report 6 lines at most, unless a warning or question needs more. Least code that fully solves the task. Read only the lines you need, never twice. Every round trip resends the whole conversation: chain commands, send independent calls together, no text between them, one picture sheet instead of many pictures. One skill at most unless the person names more. No subagents, extras or alternatives unless asked. Connectors, tools and skills are listed by name only: ToolSearch loads a tool, and mcp__skill-pilot__find_skills finds an installed or library skill.',
 }
-// What answers shrink by, in percent: the most is ponytail's published average for output (45%); the rest are guesses around it.
-const SAVE_RANGE: Record<Exclude<Saver, 'off'>, [number, number]> = { low: [10, 20], balance: [25, 45], strict: [40, 55] }
+// Percent fewer tokens over one whole test task, measured on 2027-01-01 against saver mode off (README, "Saver mode").
+const SAVED: Record<Exclude<Saver, 'off'>, number> = { low: 0, balance: 46, strict: 81 }
 
 const serverOf = (tool: string) => /^mcp__(.+?)__/.exec(tool)?.[1] ?? ''
 // The app's own tools and the two studios this panel is made for are never hidden.
@@ -357,7 +361,10 @@ function hiddenServers(groups: ToolGroup[], level: Saver, use: Record<string, nu
 const serverName = (g: ToolGroup) => (/^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(g.server) ? g.names.slice(0, 2).join(', ') : g.server.replace(/^(claude_ai_|plugin_)/, '').replace(/_/g, ' '))
 
 // --- What saver mode takes out of the context itself.
-const LINE_MAX = { balance: 160, strict: 70 } as const
+const LINE_MAX = 160
+const HOOK_MAX = 600
+const NOTE_MAX = 140
+const OFTEN = 12
 const OUTPUT_MAX = { balance: 16_000, strict: 8_000 } as const
 const BIG_CONTEXT = 150_000
 const PROBLEM = /\b(error|fail(ed|ure)?|fatal|exception|denied|panic|warning)\b/i
@@ -369,6 +376,105 @@ export function shortenListing(text: string, max: number): string {
     return at < 0 || line.length - at - 2 <= max ? line : `${line.slice(0, at + 2 + max).trimEnd()}…`
   }).join('\n')
 }
+
+// The name a listing line starts with; a plugin's has one colon inside.
+const lineName = (line: string) => /^- ([^\s:]+(?::[^\s:]+)?)(?=:\s|:?$|\s)/.exec(line)?.[1] ?? ''
+export const namesIn = (text: string) => text.split('\n').map(lineName).filter(Boolean)
+export const dropLines = (text: string, isGone: (name: string) => boolean) => text.split('\n').filter(l => !lineName(l) || !isGone(lineName(l))).join('\n')
+
+// "- a:x: words" and "- a:y" become "- a: x, y": every name once, none of the words.
+export function namesOnly(names: readonly string[]): string {
+  const groups = new Map<string, string[]>()
+  for (const n of names) {
+    const [head, rest] = n.includes(':') ? [n.slice(0, n.indexOf(':')), n.slice(n.indexOf(':') + 1)] : ['', n]
+    groups.set(head, [...(groups.get(head) ?? []), rest])
+  }
+  return [...groups].map(([head, list]) => `- ${head ? `${head}: ` : ''}${list.join(', ')}`).join('\n')
+}
+
+// "mcp__server__a" and "mcp__server__b" on lines of their own become one line for the server.
+export function groupToolNames(text: string): string {
+  const out: string[] = []
+  const at = new Map<string, number>()
+  for (const line of text.split('\n')) {
+    const [, server, tool] = /^(mcp__.+?__)(\S+?)(?::\s.*)?$/.exec(line) ?? []
+    if (!server || !tool) { out.push(line); at.clear(); continue }
+    const i = at.get(server)
+    if (i === undefined) { at.set(server, out.length); out.push(`${server}* : ${tool}`) } else out[i] += `, ${tool}`
+  }
+  return out.join('\n')
+}
+
+// Cuts each known connector's instructions to their start and hands the whole text back apart.
+export function shortenNotes(text: string, servers: readonly string[], max: number): { text: string; whole: Record<string, string> } {
+  const whole: Record<string, string> = {}
+  const parts: { server: string; text: string }[] = []
+  for (const p of text.split(/^(?=## )/m)) {
+    const server = (/^## (.+)/.exec(p)?.[1] ?? '').trim().replace(/[^A-Za-z0-9_-]/g, '_')
+    if (parts.length === 0 || servers.includes(server)) parts.push({ server: servers.includes(server) ? server : '', text: p })
+    else parts.at(-1)!.text += p
+  }
+  const short = parts.map(p => {
+    const head = p.text.indexOf('\n') + 1
+    if (!p.server || p.text.length - head <= max + 80) return p.text
+    whole[p.server] = p.text
+    return `${p.text.slice(0, head + max).trimEnd()}… [the rest comes with the first use of this connector]\n`
+  })
+  return { text: short.join(''), whole }
+}
+
+// --- Skills and plugins the person turned off.
+
+// What saves tokens, and this panel, stays on when everything is turned off.
+const KEEPS = /(^|[:@])(aio|skill-pilot|ponytail|caveman|cavecrew|headroom|lean-build)/i
+export const isSkillOff = (name: string, kept: Pick<Saved, 'skillsOff' | 'skillsOn'>) =>
+  kept.skillsOff.includes(name) || (kept.skillsOff.includes('*') && !kept.skillsOn.includes(name) && !KEEPS.test(name))
+
+async function switchSkill($: EngineInterface, name: string, isOn: boolean) {
+  const kept = await read($, saved)
+  const isAllOff = kept.skillsOff.includes('*')
+  await $.store.set('skillsOff', isOn ? kept.skillsOff.filter(x => x !== name) : [...new Set([...kept.skillsOff, name])])
+  await $.store.set('skillsOn', isOn && isAllOff ? [...new Set([...kept.skillsOn, name])] : kept.skillsOn.filter(x => x !== name))
+  await loadSaved($)
+}
+async function switchAllSkills($: EngineInterface, isOn: boolean) {
+  await $.store.set('skillsOff', isOn ? [] : ['*'])
+  await $.store.set('skillsOn', [])
+  await loadSaved($)
+}
+
+const settingsPath = async ($: EngineInterface) => {
+  const own = await $.env.get('CLAUDE_CONFIG_DIR')
+  return `${own || `${(await $.env.get('USERPROFILE')) || (await $.env.get('HOME'))}/.claude`}/settings.json`
+}
+const pluginRows = (all: Record<string, unknown>): PluginRow[] => Object.entries(all).filter(([, v]) => typeof v === 'boolean').map(([id, v]) => ({ id, isOn: v === true })).sort((x, y) => x.id.localeCompare(y.id))
+async function loadPlugins($: EngineInterface) {
+  const json = JSON.parse(String(await $.fs.read(await settingsPath($)))) as { enabledPlugins?: Record<string, unknown> }
+  await update($, plugins, () => pluginRows(json.enabledPlugins ?? {}))
+}
+// Changes only `enabledPlugins` in Claude Code's own settings file, after a copy of it was kept beside it.
+async function switchPlugins($: EngineInterface, ids: readonly string[], isOn: boolean) {
+  const path = await settingsPath($)
+  const text = String(await $.fs.read(path))
+  const json = JSON.parse(text) as { enabledPlugins?: Record<string, unknown> }
+  const all = { ...(json.enabledPlugins ?? {}) }
+  const changed = ids.filter(id => id in all && all[id] !== isOn)
+  if (changed.length === 0) return 0
+  for (const id of changed) all[id] = isOn
+  await $.fs.write(`${path}.aio-backup`, text)
+  await $.fs.write(path, `${JSON.stringify({ ...json, enabledPlugins: all }, null, 2)}\n`)
+  const old = ((await $.store.get('pluginsOff')) as string[] | undefined) ?? []
+  await $.store.set('pluginsOff', isOn ? old.filter(x => !changed.includes(x)) : [...new Set([...old, ...changed])])
+  await update($, plugins, () => pluginRows(all))
+  await loadSaved($)
+  return changed.length
+}
+
+// What stays in every message. Claude loads any other tool through ToolSearch the moment it needs it.
+const ALWAYS = /^(Bash|Read|Edit|Write|Skill|ToolSearch|AskUserQuestion|StructuredOutput|EndConversation|mcp__skill-pilot__find_skills)$/
+// Long definitions that few tasks use.
+const SELDOM = /^(Artifact|ScheduleWakeup|ReportFindings|ListAgents|NotebookEdit)$/
+export const isDeferredIn = (level: Saver, tool: string) => (level === 'strict' ? !ALWAYS.test(tool) : level === 'balance' && SELDOM.test(tool))
 
 // The start, the end, and the lines between them that speak of a problem.
 export function clipOutput(text: string, max: number): string {
@@ -394,6 +500,7 @@ async function rememberTools($: EngineInterface, groups: ToolGroup[]) {
 async function setSaver($: EngineInterface, level: Saver) {
   await changeSettings($, { saver: level })
   $.ui.invalidate('tool.list')
+  $.ui.invalidate('tool.describe')
 }
 
 async function keepServer($: EngineInterface, server: string, isKept: boolean) {
@@ -403,8 +510,6 @@ async function keepServer($: EngineInterface, server: string, isKept: boolean) {
   $.ui.invalidate('tool.list')
 }
 
-// In Strict a dashboard update never costs a round trip of its own.
-const REPORTING_STRICT = `The person watches a dashboard fed by the ${REPORT} tool. On work over about a minute, call it once, only together with other tool calls, never alone. Task and advice in the person's language, short. Never mention the tool in your answer.`
 const REPORTING = `The person watches a dashboard fed by the ${REPORT} tool. On work that will take over about a minute, call it when you start, and again only when your estimate of the minutes left changes clearly. Estimate your own working time, not a human's. Write task, reasons and advice in the person's language, short. Never mention the tool in your answer.`
 
 const loadPrompt = (names: string[]) => `The person picked these skills in the dashboard. Load each with the Skill tool unless its text is already in this conversation: ${names.join(', ')}. Then say in one line which are on. Do not start other work.`
@@ -425,6 +530,18 @@ const ULTRACAVE = 'ultracave'
 const tail = (name: string) => name.split(':').at(-1) ?? name
 // `roblox-map` and `my-plugin:roblox-map` are one skill; `design:x` and `other:x` are not.
 const isSame = (a: string, b: string) => a === b || (a.includes(':') !== b.includes(':') && tail(a) === tail(b))
+
+// Installed skills by topic: Strict does not list them all, so this finds them.
+async function findInstalled($: EngineInterface, query: string) {
+  const kept = await read($, saved)
+  const about = new Map((await $.command.list()).map(c => [c.name, c.description]))
+  const names = [...new Set([...(await read($, listed)), ...(await read($, catalog)).map(i => i.name)])].filter(n => !isSkillOff(n, kept))
+  const words = query.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 || w === 'ui' || w === '3d')
+  return names.map(name => {
+    const [n, d] = [name.toLowerCase(), (about.get(name) ?? '').toLowerCase()]
+    return { name, points: words.reduce((sum, w) => sum + (n.includes(w) ? 3 : d.includes(w) ? 1 : 0), 0) }
+  }).filter(x => x.points > 0).sort((x, y) => y.points - x.points).slice(0, 8).map(x => `${x.name}: ${(about.get(x.name) ?? '').slice(0, 120)}`)
+}
 
 async function loadCatalog($: EngineInterface) {
   const [{ context }, commands] = await Promise.all([$.session.usage({ breakdown: 'summary' }), $.command.list()])
@@ -482,8 +599,8 @@ const DEFAULTS: Settings = { plan: 'auto', notify: true, stopAt: 90, lang: 'auto
 const getSettings = async ($: EngineInterface) => ({ ...DEFAULTS, ...((await $.store.get('settings')) as Partial<Settings> | undefined) })
 
 async function loadSaved($: EngineInterface) {
-  const [todos, days, skillUse, costDays, weeks, hits, settings, mcpUse, mcpKeep] = await Promise.all([
-    $.store.get('todos'), $.store.get('days'), $.store.get('skillUse'), $.store.get('costDays'), $.store.get('weeks'), $.store.get('hits'), getSettings($), $.store.get('mcpUse'), $.store.get('mcpKeep'),
+  const [todos, days, skillUse, costDays, weeks, hits, settings, mcpUse, mcpKeep, skillsOff, skillsOn, pluginsOff] = await Promise.all([
+    $.store.get('todos'), $.store.get('days'), $.store.get('skillUse'), $.store.get('costDays'), $.store.get('weeks'), $.store.get('hits'), getSettings($), $.store.get('mcpUse'), $.store.get('mcpKeep'), $.store.get('skillsOff'), $.store.get('skillsOn'), $.store.get('pluginsOff'),
   ])
   setLanguage(settings.lang)
   await update($, saved, () => ({
@@ -496,6 +613,9 @@ async function loadSaved($: EngineInterface) {
     settings,
     mcpUse: (mcpUse as Record<string, number> | undefined) ?? {},
     mcpKeep: (mcpKeep as string[] | undefined) ?? [],
+    skillsOff: (skillsOff as string[] | undefined) ?? [],
+    skillsOn: (skillsOn as string[] | undefined) ?? [],
+    pluginsOff: (pluginsOff as string[] | undefined) ?? [],
   }))
 }
 
@@ -759,6 +879,7 @@ export const register: Register = on => {
     // Opening the skill tab reads it again, so a miss here must not stop the start.
     await loadCatalog($).catch(() => undefined)
     await loadServers($).catch(() => undefined)
+    await loadPlugins($).catch(() => undefined)
     // The first tool list of a start can be made before this mod has loaded, and then hides nothing: ask again.
     $.ui.invalidate('tool.list')
     return next(e)
@@ -770,7 +891,7 @@ export const register: Register = on => {
     const level = kept.settings.saver
     const hidden = hiddenServers(await read($, tools), level, kept.mcpUse, kept.mcpKeep, await $.clock.now()).map(serverName).sort()
     const saver = level === 'off' ? '' : `${SAVE_RULES[level]} ${SAVE_ALWAYS}${hidden.length > 0 ? ` These connectors are hidden to save tokens: ${hidden.join('; ')}. If the task needs one, say that it can be turned on again under "Saver mode" in the AIO panel (/aio menu).` : ''}`
-    return { sections: [...sections, { id: 'skill-pilot:reporting', text: level === 'strict' ? REPORTING_STRICT : REPORTING, scope: 'session' as const }, ...(saver ? [{ id: 'skill-pilot:saver', text: saver, scope: 'session' as const }] : [])] }
+    return { sections: [...sections, ...(level === 'strict' ? [] : [{ id: 'skill-pilot:reporting', text: REPORTING, scope: 'session' as const }]), ...(saver ? [{ id: 'skill-pilot:saver', text: saver, scope: 'session' as const }] : [])] }
   })
 
   on('tool.list', async ($, e, next) => {
@@ -786,14 +907,43 @@ export const register: Register = on => {
     return { value: out.value.filter(x => !hidden.has(serverOf(x.name))) }
   })
 
-  on('prompt.attachment', { type: ['skill_listing', 'agent_listing_delta', 'mcp_instructions_delta'] }, async ($, e, next) => {
-    const { saver } = await getSettings($)
-    if (saver !== 'balance' && saver !== 'strict') return next(e)
+  on('tool.describe', async ($, e, next) => {
+    const out = await next(e)
+    return !out.isDeferred && isDeferredIn((await getSettings($)).saver, String(e.tool)) ? { ...out, isDeferred: true } : out
+  })
+
+  on('prompt.attachment', { type: ['skill_listing', 'agent_listing_delta', 'mcp_instructions_delta', 'deferred_tools_delta', 'hook_success', 'hook_additional_context'] }, async ($, e, next) => {
+    await loadSaved($).catch(() => undefined)
+    const kept = await read($, saved)
+    const { saver } = kept.settings
+    const isStrict = saver === 'strict'
     let text = e.text
-    if (e.type === 'mcp_instructions_delta') {
-      const kept = await read($, saved)
-      text = dropServers(text, hiddenServers(await read($, tools), saver, kept.mcpUse, kept.mcpKeep, await $.clock.now()).map(g => g.server))
-    } else text = shortenListing(text, LINE_MAX[saver])
+    if (e.type === 'skill_listing') {
+      await update($, listed, old => [...new Set([...old, ...namesIn(e.text)])])
+      const all = namesIn(text)
+      text = dropLines(text, n => isSkillOff(n, kept))
+      if (isStrict) {
+        const names = namesIn(text)
+        const often = names.filter(n => (kept.skillUse[n] ?? 0) > 0).sort((x, y) => kept.skillUse[y]! - kept.skillUse[x]!).slice(0, OFTEN)
+        const shown = [...new Set([...often, ...names.filter(n => KEEPS.test(n))])]
+        // A listing that has nothing but a few new names needs no cutting.
+        if (names.length > OFTEN * 2) text = `Skills for the Skill tool, those used most:\n${namesOnly(shown)}\n${names.length - shown.length} more are installed. Find one by topic with mcp__skill-pilot__find_skills; a skill the person names can be loaded by that name.`
+      } else if (saver === 'balance') text = shortenListing(text, LINE_MAX)
+      else if (all.length === namesIn(text).length) return next(e)
+    } else if (saver !== 'balance' && !isStrict) return next(e)
+    else if (e.type === 'mcp_instructions_delta') {
+      const groups = await read($, tools)
+      text = dropServers(text, hiddenServers(groups, saver, kept.mcpUse, kept.mcpKeep, await $.clock.now()).map(g => g.server))
+      if (isStrict) {
+        const cut = shortenNotes(text, groups.map(g => g.server), NOTE_MAX)
+        text = cut.text
+        await update($, notes, old => ({ ...old, ...cut.whole }))
+      }
+    } else if (e.type === 'agent_listing_delta') text = isStrict ? `Agent types for the Agent tool:\n${namesOnly(namesIn(text))}` : shortenListing(text, LINE_MAX)
+    else if (!isStrict) return next(e)
+    else if (e.type === 'deferred_tools_delta') text = groupToolNames(text)
+    else if (e.origin.kind === 'hook' && e.origin.event === 'SessionStart' && text.length > HOOK_MAX) text = `${text.slice(0, HOOK_MAX).trimEnd()}… [AIO Strict left out the other ${text.length - HOOK_MAX} characters]`
+    if (text.length >= e.text.length) return next(e)
     await countTrimmed($, e.text.length - text.length)
     return next({ ...e, text })
   })
@@ -856,6 +1006,8 @@ export const register: Register = on => {
     const input = e as unknown as { query?: unknown; category?: unknown; limit?: unknown }
     await loadLibrary($)
     const hits = searchLibrary(String(input.query ?? ''), typeof input.category === 'string' ? input.category : null, Math.min(20, Math.max(1, Number(input.limit) || 8)))
+    const own = await findInstalled($, String(input.query ?? ''))
+    if (own.length > 0) return { result: `Installed (load with the Skill tool by name):\n${own.join('\n')}${hits.length > 0 ? `\n\nLibrary (load with mcp__skill-pilot__get_skill by id):\n${hits.slice(0, 5).map(h => `#${h.id} ${h.name}, ${h.isOfficial ? 'official, ' : ''}${h.repo}: ${h.about.slice(0, 120)}`).join('\n')}` : ''}` }
     if (hits.length === 0) return { result: 'Nothing found. Try other or fewer English keywords.' }
     return { result: hits.map(h => `#${h.id} ${h.name} [${h.category}] ${h.isOfficial ? 'official, ' : ''}${h.repo}, ${h.stars} stars, ${h.license}${h.installs ? ', may ask to install tools' : ''}\n  ${h.about}`).join('\n') }
   })
@@ -888,7 +1040,13 @@ export const register: Register = on => {
       if (t - (use[server] ?? 0) > HOUR) await $.store.set('mcpUse', { ...use, [server]: t })
     }
     await update($, activity, a => ({ ...a, label: describe(input), steps: a.steps + 1 }))
-    const out = await next(e)
+    let out = await next(e)
+    const waiting = await read($, notes)
+    const due = Object.keys(waiting).filter(n => n === server || (e.tool === 'ToolSearch' && JSON.stringify(out.result ?? '').includes(`mcp__${n}__`)))
+    if (due.length > 0 && !out.deny && !out.isError) {
+      out = { ...out, context: [...(out.context ?? []), ...due.map(n => `Instructions of a connector:\n${waiting[n]}`)] } as typeof out
+      await update($, notes, old => Object.fromEntries(Object.entries(old).filter(([n]) => !due.includes(n))))
+    }
     if (EDITS.includes(String(e.tool)) && !out.deny && !out.isError) {
       const name = fileName(input.file_path ?? input.notebook_path)
       if (name) await update($, activity, a => ({ ...a, files: [name, ...a.files.filter(f => f !== name)].slice(0, 30) }))
@@ -988,7 +1146,7 @@ export const register: Register = on => {
     const header = (
       <Box flexDirection="column" gap={isTerminal ? 0 : 0.75}>
         <Box justifyContent="space-between" alignItems="center">
-          <Text size="heading" weight="semibold" bold>AIO{isOld ? say(' lama', ' old') : ' 1.2'}{planName ? <Text size="footnote" weight="regular" dimColor>  Claude {planName}</Text> : ''}</Text>
+          <Text size="heading" weight="semibold" bold>AIO{isOld ? say(' lama', ' old') : ' 1.3'}{planName ? <Text size="footnote" weight="regular" dimColor>  Claude {planName}</Text> : ''}</Text>
           <Button key="refresh" label={say('Perbarui', 'Refresh')} plain dimColor onPress={async () => { await detectPlan($).catch(() => undefined); await refresh($); await loadCatalog($) }} />
         </Box>
         <Box columnGap={isTerminal ? 2 : 1.5} rowGap={0.5} flexWrap="wrap">{tab('home', say('Ringkasan', 'Home'))}{tab('tasks', say('Tugas', 'Tasks'))}{tab('skills', say('Skill', 'Skills'))}{tab('plans', say('Biaya', 'Cost'))}{tab('stats', say('Statistik', 'Stats'))}{tab('settings', say('Atur', 'Settings'))}</Box>
@@ -1242,7 +1400,7 @@ export const register: Register = on => {
       const source = (id: View['source'], label: string) => (
         <Button key={`source-${id}`} label={label} variant={v.source === id ? 'primary' : 'secondary'} onPress={() => update($, view, old => ({ ...old, source: id, query: '' }))} />
       )
-      const sources = <Box gap={0.5}>{source('mine', `${say('Terpasang', 'Installed')} (${items.length})`)}{source('library', `${say('Perpustakaan', 'Library')} (${total})`)}</Box>
+      const sources = <Box gap={0.5}>{source('mine', `${say('Terpasang', 'Installed')} (${items.length})`)}{source('library', `${say('Perpustakaan', 'Library')} (${total})`)}{!isOld && source('switch', say('Nyala/Mati', 'On/Off'))}</Box>
       if (v.source === 'library' && !isOld) {
         const { Link } = $.ui.resolve(e)
         const found = v.query.trim() || v.category ? searchLibrary(v.query, v.category, v.shown + 1) : []
@@ -1308,6 +1466,54 @@ export const register: Register = on => {
               </Box>
             ))}
             {found.length > hits.length && <Box><Button key="library-more" label={say('Tampilkan 20 lagi', 'Show 20 more')} onPress={() => update($, view, old => ({ ...old, shown: old.shown + 20 }))} /></Box>}
+          </Box>
+        )
+      }
+      if (v.source === 'switch' && !isOld) {
+        const own = await read($, plugins)
+        const names = items.map(i => i.name)
+        const offNow = names.filter(n => isSkillOff(n, kept))
+        const canStop = own.filter(p => p.isOn && !KEEPS.test(p.id)).map(p => p.id)
+        const needle = v.query.trim().toLowerCase()
+        const shownSkills = names.filter(n => n.toLowerCase().includes(needle))
+        const flip = async (ids: readonly string[], isOn_: boolean) => {
+          try {
+            const n = await switchPlugins($, ids, isOn_)
+            $.ui.toast(say(`${n} plugin ${isOn_ ? 'dinyalakan' : 'dimatikan'}. Berlaku di sesi baru.`, `${n} plugins turned ${isOn_ ? 'on' : 'off'}. Takes effect in a new session.`))
+          } catch { $.ui.toast(say('Gagal mengubah plugin. Setelan tidak diubah.', 'The plugins could not be changed.')) }
+        }
+        const line = (key: string, name: string, isOn_: boolean, press: () => unknown) => (
+          <Box justifyContent="space-between" alignItems="center" gap={1}>
+            <Text wrap="truncate-end" dimColor={!isOn_}><Text color={isOn_ ? 'success' : undefined}>{isOn_ ? '●' : '○'}</Text> {name}</Text>
+            <Button key={key} label={isOn_ ? say('Matikan', 'Turn off') : say('Nyalakan', 'Turn on')} onPress={() => void press()} />
+          </Box>
+        )
+        return (
+          <Box flexDirection="column" gap={1}>
+            {header}
+            {sources}
+            <Box {...card}>
+              <Text size="caption" dimColor>PLUGIN</Text>
+              <Text bold>{own.filter(p => p.isOn).length} {say('nyala', 'on')}, {own.filter(p => !p.isOn).length} {say('mati', 'off')}</Text>
+              <Box gap={0.5} flexWrap="wrap">
+                {canStop.length > 0 && <Button key="plugins-off" label={say(`Matikan semua (${canStop.length})`, `Turn all off (${canStop.length})`)} onPress={() => flip(canStop, false)} />}
+                {kept.pluginsOff.length > 0 && <Button key="plugins-on" variant="primary" label={say(`Nyalakan lagi (${kept.pluginsOff.length})`, `Turn back on (${kept.pluginsOff.length})`)} onPress={() => flip(kept.pluginsOff, true)} />}
+              </Box>
+              {own.map(p => line(`plugin-${p.id}`, p.id.split('@')[0]!, p.isOn, () => flip([p.id], !p.isOn)))}
+              <Text size="footnote" dimColor>{say('Mematikan plugin juga mematikan alat, hook, dan agennya. Berlaku di sesi baru. Plugin bawaan aplikasi diatur di aplikasinya. Penghemat token (ponytail, caveman, headroom) dan AIO tetap nyala saat "Matikan semua".', 'Turning a plugin off also stops its tools, hooks and agents. Takes effect in a new session. Plugins that come with the app are set in the app. Token savers (ponytail, caveman, headroom) and AIO stay on with "Turn all off".')}</Text>
+            </Box>
+            <Box {...card}>
+              <Text size="caption" dimColor>SKILL</Text>
+              <Text bold>{names.length - offNow.length} {say('nyala', 'on')}, {offNow.length} {say('mati', 'off')}</Text>
+              <Box gap={0.5} flexWrap="wrap">
+                {!kept.skillsOff.includes('*') && <Button key="skills-off" label={say('Matikan semua skill', 'Turn all skills off')} onPress={() => switchAllSkills($, false)} />}
+                {kept.skillsOff.length > 0 && <Button key="skills-on" variant="primary" label={say('Nyalakan semua skill', 'Turn all skills on')} onPress={() => switchAllSkills($, true)} />}
+              </Box>
+              <Text size="footnote" dimColor>{say('Skill yang mati tidak dikirim ke Claude. File-nya tetap ada, dan kamu masih bisa memanggilnya dengan /nama. Berlaku di sesi baru. Penghemat token dan AIO tetap nyala.', 'A skill that is off is not sent to Claude. Its files stay, and you can still call it with /name. Takes effect in a new session. Token savers and AIO stay on.')}</Text>
+              <Input key="switch-search" placeholder={say(`Cari di ${names.length} skill`, `Search ${names.length} skills`)} value={v.query} onInput={value => void update($, view, old => ({ ...old, query: value, shown: 20 }))} onSubmit={value => void update($, view, old => ({ ...old, query: value, shown: 20 }))} />
+              {shownSkills.slice(0, v.shown).map(n => line(`switch-${n}`, n, !isSkillOff(n, kept), () => switchSkill($, n, isSkillOff(n, kept))))}
+              {shownSkills.length > v.shown && <Box><Button key="switch-more" label={say('Tampilkan 20 lagi', 'Show 20 more')} onPress={() => update($, view, old => ({ ...old, shown: old.shown + 20 }))} /></Box>}
+            </Box>
           </Box>
         )
       }
@@ -1445,7 +1651,7 @@ export const register: Register = on => {
     const SAVER_TEXT = {
       low: ['Low', say('Jawaban tanpa basa-basi. Konektor kembar disembunyikan.', 'Answers without small talk. Second copies of a connector are hidden.'), say('Akibat: hampir tidak terasa.', 'Cost to you: hardly noticeable.')],
       balance: ['Balance', say('Jawaban pendek, kode sekecil mungkin. Konektor besar yang 14 hari tidak dipakai disembunyikan, daftar skill dan output panjang diringkas.', 'Short answers, the smallest code. Large connectors unused for 14 days are hidden; skill lists and long output are shortened.'), say('Akibat: penjelasan lebih sedikit, dan konektor tersembunyi harus dinyalakan dulu sebelum dipakai.', 'Cost to you: less explanation, and a hidden connector must be turned on before use.')],
-      strict: ['Strict', say('Jawaban sangat singkat. Semua konektor yang 7 hari tidak dipakai disembunyikan, daftar skill dan output perintah dipotong pendek.', 'Very terse answers. Every connector unused for 7 days is hidden; skill lists and command output are cut short.'), say('Akibat: tanpa penjelasan, pilihan lain, atau subagen. Salah paham lebih mungkin, jadi tulis tugas dengan jelas.', 'Cost to you: no explanations, alternatives or subagents. Misunderstandings are likelier, so write the task clearly.')],
+      strict: ['Strict', say('Jawaban sangat singkat. Semua konektor yang 7 hari tidak dipakai disembunyikan, daftar skill dan output perintah dipotong pendek, alat yang jarang dipakai dimuat saat perlu.', 'Very terse answers. Every connector unused for 7 days is hidden; skill lists and command output are cut short, and seldom used tools load when needed.'), say('Akibat: tanpa penjelasan, pilihan lain, atau subagen. Salah paham lebih mungkin, jadi tulis tugas dengan jelas.', 'Cost to you: no explanations, alternatives or subagents. Misunderstandings are likelier, so write the task clearly.')],
     } as const
 
     return (
@@ -1493,7 +1699,6 @@ export const register: Register = on => {
             <Text size="caption" dimColor>{say('MODE HEMAT TOKEN', 'SAVER MODE')}: {level === 'off' ? say('MATI', 'OFF') : level.toUpperCase()}</Text>
             {SAVERS.map((x, i) => {
               const [name, does, effect] = SAVER_TEXT[x]
-              const [least, most] = SAVE_RANGE[x]
               const gone = hiddenAt(x)
               const isOn = level === x
               return (
@@ -1503,7 +1708,7 @@ export const register: Register = on => {
                     <Text size="heading" weight="semibold" bold color={isOn ? 'success' : undefined}>{isOn ? '● ' : ''}{name}</Text>
                     <Button key={isOn ? 'saver-off' : `saver-${x}`} label={isOn ? say('Matikan', 'Turn off') : say('Nyalakan', 'Turn on')} onPress={() => setSaver($, isOn ? 'off' : x)} />
                   </Box>
-                  <Text>{say('Hemat sekitar ', 'Saves about ')}<Text bold weight="semibold">{`${count(least * 100)}–${count(most * 100)}`}</Text>{say(' dari tiap 10.000 token jawaban', ' of every 10,000 answer tokens')}</Text>
+                  <Text>{SAVED[x] > 0 ? <Text>{say('Terukur ', 'Measured: ')}<Text bold weight="semibold">{`${SAVED[x]}%`}</Text>{say(' lebih hemat token pada tugas uji', ' fewer tokens on the test task')}</Text> : say('Jawaban lebih pendek. Pada tugas uji token hampir sama.', 'Shorter answers. About the same tokens on the test task.')}</Text>
                   {gone.length > 0 && <Text>{say('Konteks lebih ringan sekitar ', 'Context lighter by about ')}<Text bold weight="semibold">{count(weight(gone))}</Text>{say(` token, ${gone.length} konektor disembunyikan`, ` tokens, connectors hidden: ${gone.length}`)}</Text>}
                   {isOn && cut > 0 && <Text>{say('Sudah dipangkas dari konteks sesi ini ', 'Already cut from this session\'s context ')}<Text bold weight="semibold" color="success">±{count(cut)}</Text>{say(' token', ' tokens')}</Text>}
                   <Text size="footnote" dimColor>{does} {effect}</Text>
@@ -1520,7 +1725,7 @@ export const register: Register = on => {
             {level !== 'off' && kept.mcpKeep.length > 0 && (
               <Box flexWrap="wrap" gap={isTerminal ? 1 : 0.5}>{groups.filter(g => kept.mcpKeep.includes(g.server)).map(g => <Button key={`mcp-off-${g.server}`} label={`✓ ${serverName(g)}`} onPress={() => keepServer($, g.server, false)} />)}</Box>
             )}
-            <Text size="footnote" dimColor>{say('Terukur pada satu komputer dengan 34 server MCP: konteks awal sesi 73.700 token saat mati, 44.500 dengan Strict. Angka jawaban adalah perkiraan. Berlaku mulai pesan berikutnya; paling hemat diganti di awal sesi baru, karena mengganti di tengah sesi membuat konteks dikirim ulang penuh sekali.', 'Measured on one computer with 34 MCP servers: a session starts at 73,700 tokens when off, 44,500 in Strict. Answer figures are estimates. Works from the next message; switch at the start of a session, because a change midway sends the whole context again once.')}</Text>
+            <Text size="footnote" dimColor>{say('Terukur 1 Januari 2027 pada satu komputer dengan 34 server MCP: tugas 4 langkah memakai 322.600 token saat mati, 61.200 dengan Strict. Angkamu bisa berbeda. Berlaku mulai pesan berikutnya; paling hemat diganti di awal sesi baru, karena mengganti di tengah sesi membuat konteks dikirim ulang penuh sekali.', 'Measured on 2027-01-01 on one computer with 34 MCP servers: a task of 4 steps took 322,600 tokens when off, 61,200 in Strict. Yours can differ. Works from the next message; switch at the start of a session, because a change midway sends the whole context again once.')}</Text>
           </Box>
         )}
 

@@ -124,32 +124,35 @@ Konteks yang lega berarti percakapan lebih panjang, lebih banyak file milikmu ya
 
 ## Mode hemat
 
-**Strict membuat awal sesi 36% lebih ringan.** Diukur di sesi Claude Code asli, pada komputer dengan 34 konektor (server MCP), daftar skill dan agen yang panjang, dan setelan asli pemiliknya:
+**Strict memakai 81% lebih sedikit token untuk tugas yang sama.** Ini hasil ukur, bukan perkiraan: sesi Claude Code asli di komputer dengan 34 konektor (server MCP) serta daftar skill dan agen yang panjang.
 
-| Konteks yang dikirim di pesan pertama | Token | Dibanding mati |
-|---|---|---|
-| Mode hemat mati | 73.700 | |
-| **Strict** | **47.000** | **36% lebih sedikit** |
-| **Strict, tidak ada konektor yang dipakai 7 hari terakhir** | **44.500** | **40% lebih sedikit** |
+<img src="docs/images/saver.id.svg" width="100%" alt="Token untuk tugas empat langkah yang sama: mati 322.600, Low 322.000, Balance 173.500, Strict 61.200">
 
-Bagian itu dikirim ulang di tiap langkah tugas, jadi hematnya berulang. Angkamu tergantung jumlah konektor, skill, dan agen yang terpasang, dan persentasenya mengecil saat percakapan makin panjang. Satu kali uji per kondisi, dengan Claude Haiku, 1 Januari 2027.
+| Level | Awal sesi | Seluruh tugas uji | Token yang dihemat | Paling cocok untuk |
+|---|---|---|---|---|
+| Mati | 74.300 | 322.600 | | Belajar, penjelasan panjang |
+| **Low** | 74.300 | 322.000 | sekitar 0% | Jawaban lebih pendek, sisanya sama |
+| **Balance** | 38.600 | 173.500 | **46%** | Membuat sesuatu, hampir setiap saat |
+| **Strict** | **13.000** | **61.200** | **81%** | Bikin limit awet |
 
-Pilih seberapa irit, dan tekan **Matikan** kapan saja. Jawaban juga jadi lebih pendek. Jawaban 10.000 token menjadi:
+Dengan Claude Opus, awal sesi 73.400 token saat mati dan 12.500 dengan Strict: **83% lebih hemat**.
 
-| Level | Perkiraan token yang tetap terpakai | Paling cocok untuk |
-|---|---|---|
-| Mati | 10.000 | Belajar, penjelasan panjang |
-| **Low** | 8.000 sampai 9.000 | Sehari-hari |
-| **Balance** | 5.500 sampai 7.500 | Membuat sesuatu, hampir setiap saat |
-| **Strict** | 4.500 sampai 6.000 | Saat limit hampir habis |
+<details>
+<summary><b>Cara mengukurnya</b></summary>
 
-<img src="docs/images/saver.id.svg" width="100%" alt="Perkiraan token jawaban yang dihemat dari tiap 10.000: Low 1.000 sampai 2.000, Balance 2.500 sampai 4.500, Strict 4.000 sampai 5.500">
+Tiap level mendapat tugas yang sama: tiga perintah berurutan, lalu jawaban pendek. Yang dihitung adalah semua token input di tiap langkah, termasuk yang dari cache, sesuai laporan Claude Code. Awal sesi adalah rata-rata dua sesi per level, tugasnya satu kali penuh per level, keduanya dengan Claude Haiku pada 1 Januari 2027. Opus satu kali awal sesi per kondisi.
+
+Ini token, bukan persen limit paketmu: Anthropic tidak membuka cara menghitung limit. Hematnya paling besar kalau konektor, plugin, dan skill-mu banyak, dan persentasenya mengecil saat percakapan makin panjang. Tugas ujinya hanya butuh jawaban pendek, jadi hemat dari jawaban yang lebih singkat belum termasuk.
+
+</details>
+
+Tekan **Matikan** kapan saja.
 
 | Level | Yang berubah | Akibatnya |
 |---|---|---|
 | **Low** | Tanpa basa-basi. Konektor kembar disembunyikan. | Hampir tidak terasa |
 | **Balance** | Jawaban pendek, kode sekecil mungkin. Konektor besar yang 14 hari tidak dipakai disembunyikan. Keterangan skill dan agen serta output perintah yang panjang diringkas. | Penjelasan lebih sedikit. Konektor tersembunyi harus dinyalakan dulu sebelum dipakai. |
-| **Strict** | Jawaban sangat singkat. Semua konektor yang 7 hari tidak dipakai disembunyikan beserta petunjuknya. Keterangan skill dan agen dipotong jadi beberapa kata, output perintah jadi sekitar 8.000 karakter. | Tanpa penjelasan, pilihan lain, atau subagen. Tulis tugas dengan jelas, dan sebut skill yang kamu mau. |
+| **Strict** | Jawaban sangat singkat. Semua konektor yang 7 hari tidak dipakai disembunyikan beserta petunjuknya. Skill, agen, dan alat hanya ditulis namanya atau ditemukan lewat pencarian, lalu dimuat saat perlu. Petunjuk konektor datang saat pertama dipakai. Output perintah yang panjang dan teks awal dari plugin lain dipotong. | Tanpa penjelasan, pilihan lain, atau subagen kecuali diminta. Alat atau skill bisa butuh satu langkah tambahan saat pertama dipakai. Panel tidak menampilkan sisa waktu. |
 
 Claude diminta tidak pernah memendekkan kode, perintah, teks error, peringatan keamanan, pemeriksaan input, atau tes. Saat output perintah yang panjang dipotong, awal dan akhirnya tetap ada, ditambah baris di tengah yang menyebut masalah, sejauh muat.
 
@@ -157,7 +160,15 @@ Begitu percakapan lewat 150.000 token, AIO menyarankan `/clear` untuk tugas beri
 
 Mode ini juga mencegah konektor (server MCP) menumpuk. Panel menampilkan setiap konektor yang disembunyikan beserta konteks yang dilegakan, dan satu tekan mengembalikannya.
 
-Rentang jawaban adalah perkiraan, disusun dari rata-rata hemat 45% yang dipublikasikan [Ponytail](https://github.com/DietrichGebert/ponytail) untuk aturan serupa.
+### Matikan yang tidak kamu pakai
+
+Tiap plugin dan skill menambah bacaan Claude. Buka `/aio menu`, lalu **Skill**, lalu **Nyala/Mati**:
+
+- Matikan dan nyalakan satu plugin atau satu skill
+- **Matikan semua** dengan satu tekan. Penghemat token (Ponytail, Caveman, Headroom) dan AIO tetap nyala
+- **Nyalakan lagi** mengembalikan plugin yang kamu matikan di sini
+
+Tidak ada yang dihapus. Plugin diubah di file setelan Claude Code sendiri, dan salinannya disimpan di sebelahnya. Berlaku mulai sesi berikutnya.
 
 Ganti level di awal sesi. Kalau diganti di tengah, Claude membaca ulang seluruh percakapan satu kali.
 
@@ -226,7 +237,7 @@ Menemukan skill yang buruk? [Laporkan](https://github.com/rayrxn/aio/issues/new/
 
 ## Privasi
 
-**Tanpa server. Tanpa pelacakan. Tanpa akun.** Tugas dan statistik disimpan di komputermu. Untuk mengenali paket, panel membaca `.claude.json` dan hanya mengambil nama paketnya. Memuat atau memasang skill dari perpustakaan berarti mengakses GitHub.
+**Tanpa server. Tanpa pelacakan. Tanpa akun.** Tugas dan statistik disimpan di komputermu. Untuk mengenali paket, panel membaca `.claude.json` dan hanya mengambil nama paketnya. Halaman Nyala/Mati membaca `settings.json` Claude Code, dan hanya mengubah daftar plugin di dalamnya saat kamu menekan tombol di sana. Memuat atau memasang skill dari perpustakaan berarti mengakses GitHub.
 
 ## Tanya jawab
 

@@ -124,32 +124,35 @@ More room in the context means longer conversations, more of your own files in v
 
 ## Saver mode
 
-**Strict starts a session 36% lighter.** Measured in real Claude Code sessions on a computer with 34 connectors (MCP servers), long skill and agent lists, and its owner's own settings:
+**Strict used 81% fewer tokens on the same task.** Measured, not estimated: real Claude Code sessions on a computer with 34 connectors (MCP servers) and long skill and agent lists.
 
-| Context sent with the first message | Tokens | Against off |
-|---|---|---|
-| Saver mode off | 73,700 | |
-| **Strict** | **47,000** | **36% less** |
-| **Strict, nothing used in the last 7 days** | **44,500** | **40% less** |
+<img src="docs/images/saver.svg" width="100%" alt="Tokens for the same four-step task: off 322,600, Low 322,000, Balance 173,500, Strict 61,200">
 
-That part is sent again at every step of a task, so the saving repeats each time. Your own figure depends on how many connectors, skills and agents you have, and the share gets smaller as a conversation grows. One run each, with Claude Haiku, on 2027-01-01.
+| Level | Start of a session | Whole test task | Tokens saved on the task | Best for |
+|---|---|---|---|---|
+| Off | 74,300 | 322,600 | | Learning, long explanations |
+| **Low** | 74,300 | 322,000 | about 0% | Shorter answers, nothing else changes |
+| **Balance** | 38,600 | 173,500 | **46%** | Building, most of the time |
+| **Strict** | **13,000** | **61,200** | **81%** | Making your limit last |
 
-Choose how far to go, and press **Turn off** whenever you like. Answers get shorter too. An answer of 10,000 tokens becomes:
+With Claude Opus, a session started at 73,400 tokens when off and 12,500 in Strict: **83% less**.
 
-| Level | Estimated tokens you still use | Best for |
-|---|---|---|
-| Off | 10,000 | Learning, long explanations |
-| **Low** | 8,000 to 9,000 | Every day |
-| **Balance** | 5,500 to 7,500 | Building, most of the time |
-| **Strict** | 4,500 to 6,000 | The last stretch before your limit resets |
+<details>
+<summary><b>How this was measured</b></summary>
 
-<img src="docs/images/saver.svg" width="100%" alt="Estimated answer tokens saved of every 10,000: Low 1,000 to 2,000, Balance 2,500 to 4,500, Strict 4,000 to 5,500">
+Every level got the same task: three commands, one after the other, then a short reply. Counted are all input tokens of every step, cached ones included, as Claude Code reports them. The start is the mean of two sessions for each level, the task is one full run for each level, both with Claude Haiku on 2027-01-01. Opus is one session start for each.
+
+These are tokens, not a share of your plan's limit: Anthropic does not publish how the limit is counted. The saving is largest with many connectors, plugins and skills, and the share gets smaller as a conversation grows. The test task needed only short answers, so shorter answers are not part of these numbers.
+
+</details>
+
+Press **Turn off** whenever you like.
 
 | Level | What changes | What it costs you |
 |---|---|---|
 | **Low** | No small talk. Second copies of a connector are hidden. | Hardly noticeable |
 | **Balance** | Short answers, the smallest code that works. Large connectors unused for 14 days are hidden. Skill and agent descriptions and long command output are shortened. | Less explanation. A hidden connector must be turned on before use. |
-| **Strict** | Very terse answers. Every connector unused for 7 days is hidden, with its instructions. Skill and agent descriptions are cut to a few words, command output to about 8,000 characters. | No explanations, alternatives or subagents. Write the task clearly, and name the skill you want. |
+| **Strict** | Very terse answers. Every connector unused for 7 days is hidden, with its instructions. Skills, agents and tools are listed by name or found by search, and load when needed. Instructions of connectors arrive with their first use. Long command output and the text other plugins add at the start are cut. | No explanations, alternatives or subagents unless you ask. A tool or skill can need one extra step the first time. The panel shows no time left. |
 
 Claude is told never to shorten code, commands, error text, security warnings, input checks or tests. When long command output is cut, its start and end stay, with lines from the middle that mention a problem, as far as they fit.
 
@@ -157,7 +160,15 @@ Once a conversation passes 150,000 tokens, AIO suggests `/clear` for your next t
 
 It also keeps connectors (MCP servers) from piling up. The panel lists each hidden one with the context it frees, and one press brings it back.
 
-The answer ranges are estimates, built around the 45% average output saving that [Ponytail](https://github.com/DietrichGebert/ponytail) published for similar rules.
+### Turn off what you do not use
+
+Every plugin and skill adds to what Claude reads. Open `/aio menu`, then **Skills**, then **On/Off**:
+
+- Turn a single plugin or skill off and on
+- **Turn all off** in one press. Token savers (Ponytail, Caveman, Headroom) and AIO stay on
+- **Turn back on** brings back the plugins you turned off here
+
+Nothing is deleted. Plugins change in Claude Code's own settings file, with a copy of it kept beside it. Changes count from the next session.
 
 Switch at the start of a session. A change midway makes Claude read the whole conversation again once.
 
@@ -226,7 +237,7 @@ Found a bad skill? [Report it](https://github.com/rayrxn/aio/issues/new/choose).
 
 ## Privacy
 
-**No server. No telemetry. No account.** Tasks and stats stay on your computer. To show your plan, the panel reads `.claude.json` and keeps only the plan name. Loading or installing a library skill makes requests to GitHub.
+**No server. No telemetry. No account.** Tasks and stats stay on your computer. To show your plan, the panel reads `.claude.json` and keeps only the plan name. The On/Off page reads your Claude Code `settings.json`, and changes only its plugin list when you press a button there. Loading or installing a library skill makes requests to GitHub.
 
 ## Questions
 

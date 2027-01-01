@@ -1,5 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
-import { clipOutput, dropServers, shortenListing } from './register'
+import { clipOutput, dropLines, dropServers, groupToolNames, isDeferredIn, isSkillOff, namesIn, namesOnly, shortenListing, shortenNotes } from './register'
 
 const T0 = Date.parse('2026-12-31T10:00:00Z')
 const HOUR = 3_600_000
@@ -467,7 +467,7 @@ test('saver mode: each level says what it costs, hides connectors, tells Claude,
   expect(await hidden()).toEqual(['mail_copy', 'big', 'small'])
   await ui.press({ key: 'mcp-on-big' })
   expect(await hidden()).toEqual(['mail_copy', 'small'])
-  expect(JSON.stringify(await ui.drawn())).toMatch(/4\.000–5\.500/)
+  expect(JSON.stringify(await ui.drawn())).toMatch(/81%/)
   await ui.press({ key: 'saver-off' })
   expect(await hidden()).toEqual([])
   await ui.press({ key: 'saver-low' })
@@ -586,4 +586,52 @@ test('saver mode cuts long command output in Strict', async ($, on) => {
   const out: any = await $.tool.call({ tool: 'Bash', command: 'x' } as any)
   expect(out.result.stdout.length < 9000).toBe(true)
   expect(out.result.stderr).toBe('')
+})
+
+test('Strict names everything once and keeps only the everyday tools in every message', () => {
+  const list = 'Intro\n- a: does a\n- pack:x: words: more\n- pack:y\n- b'
+  expect(namesIn(list)).toEqual(['a', 'pack:x', 'pack:y', 'b'])
+  expect(namesOnly(namesIn(list))).toBe('- a, b\n- pack: x, y')
+  expect(dropLines(list, n => n === 'pack:x')).toBe('Intro\n- a: does a\n- pack:y\n- b')
+  expect(groupToolNames('Loaded:\nRead\nmcp__s_1__go\nmcp__s_1__stop: halts\nmcp__t__go\n\nEnd')).toBe('Loaded:\nRead\nmcp__s_1__* : go, stop\nmcp__t__* : go\n\nEnd')
+  const cut = shortenNotes(`Intro\n## plugin:a:b\n${'long '.repeat(80)}\n## Sub\nmore\n## tiny\nok\n`, ['plugin_a_b', 'tiny'], 140)
+  expect(cut.text.length < 300).toBe(true)
+  expect(cut.text).toMatch(/^Intro[\s\S]*## tiny\nok\n$/)
+  expect(cut.whole.plugin_a_b).toMatch(/## Sub\nmore/)
+  expect(['Bash', 'Read', 'Skill', 'ToolSearch', 'mcp__skill-pilot__find_skills'].some(x => isDeferredIn('strict', x))).toBe(false)
+  expect(['Artifact', 'PowerShell', 'Agent', 'Grep', 'mcp__Blender__render'].every(x => isDeferredIn('strict', x))).toBe(true)
+  expect(isDeferredIn('balance', 'Agent') || isDeferredIn('low', 'Artifact') || isDeferredIn('off', 'Artifact')).toBe(false)
+})
+
+test('skills off: all but the token savers, with single ones on or off', () => {
+  const all = { skillsOff: ['*'], skillsOn: ['pdf'] }
+  expect(['roblox-ui', 'gsd-core:gsd-add-tests'].every(n => isSkillOff(n, all))).toBe(true)
+  expect(['pdf', 'aio', 'ponytail:ponytail', 'caveman:caveman', 'caveman-help:caveman-help', 'headroom-skill:headroom'].some(n => isSkillOff(n, all))).toBe(false)
+  expect(isSkillOff('pdf', { skillsOff: ['pdf'], skillsOn: [] }) && !isSkillOff('docx', { skillsOff: ['pdf'], skillsOn: [] })).toBe(true)
+})
+
+test('on/off page: plugins switch in the settings file, token savers stay, and all come back', async ($, on) => {
+  mock.clock(on, { now: T0 })
+  mock.store(on, { settings: { lang: 'id' } })
+  let file = JSON.stringify({ model: 'x', enabledPlugins: { 'ponytail@p': true, 'gsd-core@g': true, 'watch@w': true, 'ecc@e': false } })
+  const wrote: string[] = []
+  on('env.get', (_: unknown, e: any) => ({ value: e.name === 'USERPROFILE' ? 'C:/me' : undefined }) as any)
+  on('fs.read', (_: unknown, e: any) => { if (/settings\.json$/.test(e.path)) return { value: file }; if (/index\.json$/.test(e.path)) return { value: LIBRARY }; throw new Error('missing') })
+  on('fs.write', (_: unknown, e: any) => { wrote.push(e.path); if (/settings\.json$/.test(e.path)) file = String(e.content ?? e.data ?? e.text); return { value: undefined } as any })
+  engine(on, [])
+  await $.session.start(start)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'tab-skills' })
+  await ui.press({ key: 'source-switch' })
+  await ui.press({ key: 'plugins-off' })
+  expect(JSON.parse(file)).toEqual({ model: 'x', enabledPlugins: { 'ponytail@p': true, 'gsd-core@g': false, 'watch@w': false, 'ecc@e': false } })
+  expect(wrote[0]).toMatch(/aio-backup$/)
+  await ui.press({ key: 'plugin-watch@w' })
+  await ui.press({ key: 'plugins-on' })
+  expect(JSON.parse(file).enabledPlugins).toEqual({ 'ponytail@p': true, 'gsd-core@g': true, 'watch@w': true, 'ecc@e': false })
+  await ui.press({ key: 'skills-off' })
+  expect(await ui.find({ key: 'skills-off' })).toBeUndefined()
+  await ui.press({ key: 'skills-on' })
+  expect(await ui.find({ key: 'skills-on' })).toBeUndefined()
+  await ui.unmount()
 })

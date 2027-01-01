@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 (2027-01-01)
+
+- Strict used 81% fewer tokens than off on a measured four-step task, Balance 46%. The panel and README now show measured figures
+- Strict loads seldom used tools, skills and connector instructions only when they are needed
+- New On/Off page: turn plugins and skills off one by one or all at once. Token savers and AIO stay on
+- `find_skills` also finds installed skills
+
 ## 1.2.2 (2027-01-01)
 
 - Strict now cuts the context itself: a session starts at 47,000 tokens instead of 73,700 on the computer it was measured on
