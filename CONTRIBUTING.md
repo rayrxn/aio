@@ -13,7 +13,9 @@ Open an [issue](https://github.com/rayrxn/aio/issues/new/choose) with the link t
 | `hooks/register.tsx` | The panel, the `/aio` command, and the library search |
 | `hooks/register.test.tsx` | Tests |
 | `skills/aio-task/SKILL.md` | What Claude follows when it runs a task |
-| `library/index.json` | The index: repositories, then skills |
+| `library/index.json` | The index: repositories, then the first skills |
+| `library/more-*.json` | The rest of the skills, in files small enough for one read |
+| `library/measure.mjs` | Measures the numbers in the README |
 | `library/SOURCES.md` | Every repository, its license and its pinned commit |
 
 Before you open a pull request, run:

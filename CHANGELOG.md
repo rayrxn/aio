@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0 (2027-01-01)
+
+- Library grows from 5,000 to 34,707 skills, from 1,958 repositories. Ids from 1.1 stay the same
+- 44 categories instead of 18, with slides, spreadsheets, PDF, UI/UX, branding, images, writing, finance, legal and more
+- Use several library skills together: pick them in the panel, or let Claude load up to 10 in one call
+- Install a library skill for good, with the text files beside it. Its hooks, tool permissions and load-time commands are removed
+- Saver mode: Low, Balance and Strict, each with its estimated saving and what it costs you. Hides second copies of connectors and ones you do not use
+
 ## 1.1.0 (2027-01-01)
 
 First public release.

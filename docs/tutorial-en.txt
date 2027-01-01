@@ -5,7 +5,7 @@ AIO is a panel beside Claude Code. It does two things:
 - Gets Claude to do a task with the skills that fit.
 - Shows your limits, cost and task list.
 
-It comes with a library of 5,000 skills. You do not have to choose.
+It comes with a library of 34,707 skills. You do not have to choose.
 Claude finds and uses the ones that fit by itself.
 
 
@@ -38,7 +38,7 @@ TASKS     Save ideas. "Do it" writes the task in the message box.
           "Run all" makes Claude do every task in order,
           without you pressing send.
 SKILLS    "Installed" shows the skills on your computer.
-          "Library" holds 5,000 more: search or pick a category,
+          "Library" holds 34,707 more: search or pick a category,
           press "Use", then finish the sentence.
           A skill is fetched from the internet when it is used.
 COST      Your plan, other plans, and an estimate at API prices.
