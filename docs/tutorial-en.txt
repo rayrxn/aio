@@ -1,0 +1,88 @@
+﻿AIO TUTORIAL
+============
+
+AIO is a panel beside Claude Code. It does two things:
+- Gets Claude to do a task with the skills that fit.
+- Shows your limits, cost and task list.
+
+It comes with a library of 5,000 skills. You do not have to choose.
+Claude finds and uses the ones that fit by itself.
+
+
+1. QUICK START
+--------------
+Type this in the Claude message box to open the panel:
+
+   /aio menu
+
+To give Claude a task, type /aio and the task:
+
+   /aio build a website for my coffee shop
+
+
+2. ALL COMMANDS
+---------------
+/aio menu            Open the panel.
+/aio <task>          Do the task.
+/aio plan <task>     Make a plan first. Nothing is changed yet.
+/aio quick <task>    Use one skill only, to save your limit.
+/aio continue        Pick up the last piece of work.
+/aio check           Check the last result and fix what is wrong.
+
+
+3. THE PANEL
+------------
+HOME      What Claude is doing, your limits, and the next step.
+          Write an idea to see which skills fit.
+TASKS     Save ideas. "Do it" writes the task in the message box.
+          "Run all" makes Claude do every task in order,
+          without you pressing send.
+SKILLS    "Installed" shows the skills on your computer.
+          "Library" holds 5,000 more: search or pick a category,
+          press "Use", then finish the sentence.
+          A skill is fetched from the internet when it is used.
+COST      Your plan, other plans, and an estimate at API prices.
+          The estimate is not a bill.
+STATS     Limit used per day, what fills the context, changed files.
+SETTINGS  Language, plan, notifications, and when the queue stops.
+
+
+4. WORDS
+--------
+5-hour session   An allowance that refills every 5 hours.
+Weekly           The allowance for one week.
+Context          What Claude remembers in this chat. If it is nearly
+                 full, press "Compact context" or open a new session.
+Skill            A guide that makes Claude better at one thing.
+
+
+5. IF SOMETHING GOES WRONG
+--------------------------
+The panel does not open
+   Type /aio menu again, or open a new session.
+
+"The message box still has text"
+   Send or clear the text, then press the button again.
+
+The queue stopped
+   A limit was reached, a task was interrupted, or Claude has a
+   question. Read Claude's last message.
+
+
+6. INSTALL
+----------
+1) Open a terminal and type: claude
+2) Type:
+
+   /plugin install skill-pilot --marketplace rayrxn/aio
+
+3) Open a new session and type:
+
+   /aio menu
+
+
+7. SAFETY
+---------
+Many different people wrote the skills in the library.
+All were screened automatically, but not read one by one.
+If Claude asks to install or run something, read it first.

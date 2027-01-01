@@ -1,0 +1,162 @@
+﻿TUTORIAL AIO
+============
+
+AIO adalah panel di samping Claude Code.
+Gunanya dua:
+- Menyuruh Claude mengerjakan tugas dengan skill yang cocok.
+- Melihat sisa limit, biaya, dan daftar tugas.
+
+Di dalamnya ada perpustakaan 5.000 skill. Kamu tidak perlu memilih.
+Claude mencari dan memakai skill yang cocok secara otomatis.
+
+
+1. MULAI CEPAT
+--------------
+Ketik di kotak pesan Claude:
+
+   /aio menu
+
+Panel akan terbuka di samping.
+
+Untuk menyuruh Claude, ketik /aio lalu tugasnya:
+
+   /aio buat map pulau bajak laut
+
+Claude memilih skill, mengerjakan, lalu menguji hasilnya.
+
+
+2. SEMUA PERINTAH
+-----------------
+/aio menu
+   Buka panel.
+
+/aio <tugas>
+   Kerjakan tugas.
+   Contoh: /aio buat GUI toko warna biru
+
+/aio rencana <tugas>
+   Buat rencana dulu. Belum ada yang diubah.
+   Cocok untuk tugas besar.
+
+/aio cepat <tugas>
+   Pakai satu skill saja, jadi lebih hemat limit.
+   Cocok untuk tugas kecil.
+
+/aio lanjut
+   Teruskan pekerjaan terakhir.
+
+/aio cek
+   Periksa hasil terakhir dan perbaiki yang salah.
+
+normal mode
+   Ketik ini (tanpa /aio) kalau ingin Claude menjawab
+   dengan gaya biasa lagi.
+
+
+3. ISI PANEL
+------------
+Ada 6 tab di bagian atas.
+
+RINGKASAN
+   - Apa yang sedang dikerjakan Claude.
+   - "Mau buat apa?": tulis idemu, nanti muncul skill yang cocok.
+   - Sisa limit dan jam reset.
+   - Saran langkah berikutnya.
+
+TUGAS
+   - Simpan ide: tulis, lalu tekan Enter.
+   - "Kerjakan": menulis tugas itu ke kotak pesan.
+     Kamu tinggal menekan kirim.
+   - "Jalankan semua": Claude langsung mengerjakan semua tugas
+     satu per satu. Kamu tidak perlu menekan kirim.
+   - Resep prompt: contoh perintah siap pakai.
+     Ganti tulisan di dalam [kurung], lalu kirim.
+
+SKILL
+   - "Terpasang": skill yang sudah ada di komputermu.
+     Klik untuk memilih, lalu tekan "Nyalakan".
+     Jangan nyalakan terlalu banyak. Limit jadi cepat habis.
+   - "Perpustakaan": 5.000 skill. Cari atau pilih kategori,
+     lalu tekan "Pakai" dan lanjutkan kalimatnya.
+     Skill diambil dari internet saat dipakai.
+
+BIAYA
+   - Paket Claude kamu (Pro, Max, atau Ultra).
+   - Perbandingan kalau pindah paket.
+   - Perkiraan biaya kalau memakai API. Ini bukan tagihan.
+
+STATISTIK
+   - Pemakaian limit per hari.
+   - Apa yang membuat konteks penuh.
+   - File yang diubah dan skill yang sering dipakai.
+
+ATUR
+   - Pilih bahasa: Indonesia atau English.
+   - Pilih paket kalau salah terdeteksi.
+   - Nyalakan atau matikan notifikasi.
+   - Pilih di limit berapa persen antrean berhenti.
+
+
+4. ARTI ISTILAH
+---------------
+Sesi 5 jam   Jatah pemakaian yang terisi lagi tiap 5 jam.
+Mingguan     Jatah pemakaian untuk satu minggu.
+Konteks      Ingatan Claude di obrolan ini. Kalau hampir penuh,
+             tekan "Ringkas konteks" atau buka sesi baru.
+Skill        Panduan khusus supaya Claude lebih ahli di satu hal.
+Antrean      Daftar tugas yang dikerjakan berurutan.
+
+
+5. TIPS HEMAT LIMIT
+-------------------
+- Tugas kecil: pakai /aio cepat
+- Tugas besar: pakai /aio rencana dulu, baru dikerjakan.
+- Ganti topik? Buka sesi baru.
+- Tulis perintah yang jelas.
+
+   Kurang jelas : /aio buat map
+   Lebih jelas  : /aio buat map pulau bajak laut ukuran sedang,
+                  ada pelabuhan, gua, dan jalan. Ringan di HP.
+
+
+6. KALAU ADA MASALAH
+--------------------
+Panel tidak muncul
+   Ketik /aio menu lagi. Kalau tetap tidak muncul, buka sesi baru.
+
+Panel masih versi lama
+   Ketik /reload-plugins, lalu /aio menu.
+
+Muncul tulisan "Kotak pesan masih berisi teks"
+   Kirim atau hapus dulu tulisan di kotak pesan,
+   lalu klik tombolnya lagi.
+
+Antrean berhenti sendiri
+   Limit sudah mencapai batas, tugasnya terhenti,
+   atau Claude sedang bertanya. Baca pesan terakhir Claude.
+
+Paket salah atau tidak terdeteksi
+   Buka tab Atur, lalu pilih paketmu sendiri.
+
+Grafik masih kosong
+   Normal. Data baru dicatat sejak panel dipasang.
+
+
+7. CARA PASANG
+--------------
+1) Buka terminal, ketik: claude
+2) Ketik perintah ini:
+
+   /plugin install skill-pilot --marketplace rayrxn/aio
+
+3) Buka sesi baru, lalu ketik:
+
+   /aio menu
+
+
+8. SOAL KEAMANAN
+----------------
+Skill di perpustakaan dibuat oleh banyak orang.
+Semuanya sudah disaring otomatis, tapi belum dibaca satu per satu.
+Kalau Claude minta izin memasang atau menjalankan sesuatu,
+baca dulu sebelum setuju.
