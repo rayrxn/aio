@@ -1,4 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
+import { clipOutput, dropServers, shortenListing } from './register'
 
 const T0 = Date.parse('2026-12-31T10:00:00Z')
 const HOUR = 3_600_000
@@ -561,4 +562,28 @@ test('search narrows the list', async ($, on) => {
   expect(await ui.find({ key: 'skill-blender-core' })).toBeDefined()
   expect(await ui.find({ key: 'skill-pdf' })).toBeUndefined()
   await ui.unmount()
+})
+
+test('saver mode cuts: lists keep every name, output keeps its ends and its errors, hidden connectors lose their text', () => {
+  const list = shortenListing(`- plain\n- plugin:long: ${'word '.repeat(60)}\n- short: fine`, 70)
+  expect(list).toMatch(/^- plain\n- plugin:long: word[^\n]{50,70}…\n- short: fine$/)
+  const text = `START\n${'x\n'.repeat(6000)}Error: disk full\n${'y\n'.repeat(6000)}END`
+  const cut = clipOutput(text, 8000)
+  expect(cut.length < 8600).toBe(true)
+  expect(cut).toMatch(/^START[\s\S]*Error: disk full[\s\S]*END$/)
+  expect(clipOutput('short', 8000)).toBe('short')
+  const notes = 'Intro\n\n## plugin:a:b\nkeep\n## madium\ngone\n## Roblox_Studio\nkeep too'
+  expect(dropServers(notes, ['madium'])).toBe('Intro\n\n## plugin:a:b\nkeep\n## Roblox_Studio\nkeep too')
+})
+
+test('saver mode cuts long command output in Strict', async ($, on) => {
+  mock.clock(on, { now: T0 })
+  const long = 'line\n'.repeat(6000)
+  mock.store(on, { settings: { lang: 'id', saver: 'strict' } })
+  engine(on, [])
+  on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: long, stderr: '', interrupted: false } }) as any)
+  await $.session.start(start)
+  const out: any = await $.tool.call({ tool: 'Bash', command: 'x' } as any)
+  expect(out.result.stdout.length < 9000).toBe(true)
+  expect(out.result.stderr).toBe('')
 })

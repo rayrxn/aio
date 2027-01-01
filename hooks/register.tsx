@@ -37,6 +37,7 @@ const account = atom({ plugin: 'skill-pilot', key: 'account' } as const, null as
 const servers = atom({ plugin: 'skill-pilot', key: 'servers' } as const, [] as string[], { shape: 'servers-1' })
 const tools = atom({ plugin: 'skill-pilot', key: 'tools' } as const, [] as ToolGroup[], { shape: 'tools-1' })
 const idea = atom({ plugin: 'skill-pilot', key: 'idea' } as const, '', { shape: 'idea-1' })
+const trimmed = atom({ plugin: 'skill-pilot', key: 'trimmed' } as const, 0, { shape: 'trimmed-1' })
 const parts = atom({ plugin: 'skill-pilot', key: 'parts' } as const, [] as { name: string; tokens: number }[], { shape: 'parts-1' })
 
 // What a button last wrote in the prompt box: that may be replaced, a person's own draft may not.
@@ -320,7 +321,7 @@ const SAVE_ALWAYS = 'Never shorten or skip code, commands, paths, numbers, error
 const SAVE_RULES: Record<Exclude<Saver, 'off'>, string> = {
   low: 'Token saver: LOW. Answer first, in normal sentences. No greeting, recap or closing line. Read only the part of a file you need, and do not read it again.',
   balance: 'Token saver: BALANCE. Answer first, short sentences, each fact once, no greeting, recap or closer. Make the smallest change that fully solves the task; reuse what exists; add nothing that was not asked for. Search before reading, read parts of files, batch tool calls, and do not repeat a read. Load only skills that clearly fit, 3 at most. Start no subagent unless asked.',
-  strict: 'Token saver: STRICT. Answer in fragments, one word when one is enough; explain only when asked. Write the least code that fully solves the task and question parts it does not need. Search before reading, read only the lines you need, batch tool calls, never repeat a read, no text between tool calls. Load one skill at most unless the person names more. No subagents, no optional extras, no alternatives.',
+  strict: 'Token saver: STRICT. Answer in fragments, one word when one is enough; explain only when asked. Write the least code that fully solves the task and question parts it does not need. Search before reading, read only the lines you need, batch tool calls, never repeat a read, no text between tool calls. Load one skill at most unless the person names more. No subagents, no optional extras, no alternatives. Every round trip sends the whole conversation again, so plan first and put as much as possible in each one: chain commands, send independent calls together, print only the lines you need, and look at pictures once, several on one sheet. Final report: 6 lines at most, unless a warning or a question needs more.',
 }
 // What answers shrink by, in percent: the most is ponytail's published average for output (45%); the rest are guesses around it.
 const SAVE_RANGE: Record<Exclude<Saver, 'off'>, [number, number]> = { low: [10, 20], balance: [25, 45], strict: [40, 55] }
@@ -355,6 +356,36 @@ function hiddenServers(groups: ToolGroup[], level: Saver, use: Record<string, nu
 }
 const serverName = (g: ToolGroup) => (/^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(g.server) ? g.names.slice(0, 2).join(', ') : g.server.replace(/^(claude_ai_|plugin_)/, '').replace(/_/g, ' '))
 
+// --- What saver mode takes out of the context itself.
+const LINE_MAX = { balance: 160, strict: 70 } as const
+const OUTPUT_MAX = { balance: 16_000, strict: 8_000 } as const
+const BIG_CONTEXT = 150_000
+const PROBLEM = /\b(error|fail(ed|ure)?|fatal|exception|denied|panic|warning)\b/i
+
+// Every name stays, so each skill and agent can still be found; only what is said about it gets shorter.
+export function shortenListing(text: string, max: number): string {
+  return text.split('\n').map(line => {
+    const at = /^- \S/.test(line) ? line.indexOf(': ') : -1
+    return at < 0 || line.length - at - 2 <= max ? line : `${line.slice(0, at + 2 + max).trimEnd()}…`
+  }).join('\n')
+}
+
+// The start, the end, and the lines between them that speak of a problem.
+export function clipOutput(text: string, max: number): string {
+  if (text.length <= max) return text
+  const part = Math.floor(max * 0.4)
+  const middle = text.slice(part, -part)
+  const problems = middle.split('\n').filter(l => PROBLEM.test(l)).map(l => l.slice(0, 300)).join('\n').slice(0, max - 2 * part)
+  return `${text.slice(0, part)}\n[AIO saver mode left out ${middle.length} of ${text.length} characters here. If you need them, run a narrower command.${problems ? ' Lines in that part that mention a problem:' : ''}]\n${problems ? `${problems}\n[end of those lines]\n` : ''}${text.slice(-part)}`
+}
+
+// Drops the instructions of connectors whose tools are hidden; a server's part runs from its "## name" to the next one.
+export function dropServers(text: string, hidden: readonly string[]): string {
+  return text.split(/^(?=## )/m).filter(p => !hidden.includes((/^## (.+)/.exec(p)?.[1] ?? '').trim().replace(/[^A-Za-z0-9_-]/g, '_'))).join('')
+}
+
+const countTrimmed = ($: EngineInterface, chars: number) => (chars > 0 ? update($, trimmed, n => n + Math.round(chars / 4)).then(() => undefined, () => undefined) : Promise.resolve())
+
 // A later list can lack what saver mode hid, so what an earlier one had stays.
 async function rememberTools($: EngineInterface, groups: ToolGroup[]) {
   await update($, tools, old => [...old.filter(o => !groups.some(g => g.server === o.server)), ...groups])
@@ -372,6 +403,8 @@ async function keepServer($: EngineInterface, server: string, isKept: boolean) {
   $.ui.invalidate('tool.list')
 }
 
+// In Strict a dashboard update never costs a round trip of its own.
+const REPORTING_STRICT = `The person watches a dashboard fed by the ${REPORT} tool. On work over about a minute, call it once, only together with other tool calls, never alone. Task and advice in the person's language, short. Never mention the tool in your answer.`
 const REPORTING = `The person watches a dashboard fed by the ${REPORT} tool. On work that will take over about a minute, call it when you start, and again only when your estimate of the minutes left changes clearly. Estimate your own working time, not a human's. Write task, reasons and advice in the person's language, short. Never mention the tool in your answer.`
 
 const loadPrompt = (names: string[]) => `The person picked these skills in the dashboard. Load each with the Skill tool unless its text is already in this conversation: ${names.join(', ')}. Then say in one line which are on. Do not start other work.`
@@ -726,6 +759,8 @@ export const register: Register = on => {
     // Opening the skill tab reads it again, so a miss here must not stop the start.
     await loadCatalog($).catch(() => undefined)
     await loadServers($).catch(() => undefined)
+    // The first tool list of a start can be made before this mod has loaded, and then hides nothing: ask again.
+    $.ui.invalidate('tool.list')
     return next(e)
   })
 
@@ -735,7 +770,7 @@ export const register: Register = on => {
     const level = kept.settings.saver
     const hidden = hiddenServers(await read($, tools), level, kept.mcpUse, kept.mcpKeep, await $.clock.now()).map(serverName).sort()
     const saver = level === 'off' ? '' : `${SAVE_RULES[level]} ${SAVE_ALWAYS}${hidden.length > 0 ? ` These connectors are hidden to save tokens: ${hidden.join('; ')}. If the task needs one, say that it can be turned on again under "Saver mode" in the AIO panel (/aio menu).` : ''}`
-    return { sections: [...sections, { id: 'skill-pilot:reporting', text: REPORTING, scope: 'session' as const }, ...(saver ? [{ id: 'skill-pilot:saver', text: saver, scope: 'session' as const }] : [])] }
+    return { sections: [...sections, { id: 'skill-pilot:reporting', text: level === 'strict' ? REPORTING_STRICT : REPORTING, scope: 'session' as const }, ...(saver ? [{ id: 'skill-pilot:saver', text: saver, scope: 'session' as const }] : [])] }
   })
 
   on('tool.list', async ($, e, next) => {
@@ -743,12 +778,24 @@ export const register: Register = on => {
     if (out.value === undefined) return out
     const groups = groupTools(out.value)
     // Servers join after the session starts, so the panel and the prompt learn of them here.
-    await rememberTools($, groups)
+    await rememberTools($, groups).catch(() => undefined)
     const { saver } = await getSettings($)
     if (saver === 'off') return out
     const [use, keep] = [await $.store.get('mcpUse'), await $.store.get('mcpKeep')]
     const hidden = new Set(hiddenServers(groups, saver, (use as Record<string, number> | undefined) ?? {}, (keep as string[] | undefined) ?? [], await $.clock.now()).map(g => g.server))
     return { value: out.value.filter(x => !hidden.has(serverOf(x.name))) }
+  })
+
+  on('prompt.attachment', { type: ['skill_listing', 'agent_listing_delta', 'mcp_instructions_delta'] }, async ($, e, next) => {
+    const { saver } = await getSettings($)
+    if (saver !== 'balance' && saver !== 'strict') return next(e)
+    let text = e.text
+    if (e.type === 'mcp_instructions_delta') {
+      const kept = await read($, saved)
+      text = dropServers(text, hiddenServers(await read($, tools), saver, kept.mcpUse, kept.mcpKeep, await $.clock.now()).map(g => g.server))
+    } else text = shortenListing(text, LINE_MAX[saver])
+    await countTrimmed($, e.text.length - text.length)
+    return next({ ...e, text })
   })
 
   // /aio is the person's own skill (~/.claude/skills/aio), or in the downloaded edition this mod's command.
@@ -846,6 +893,15 @@ export const register: Register = on => {
       const name = fileName(input.file_path ?? input.notebook_path)
       if (name) await update($, activity, a => ({ ...a, files: [name, ...a.files.filter(f => f !== name)].slice(0, 30) }))
     }
+    if ((e.tool === 'Bash' || e.tool === 'PowerShell') && !out.deny && !out.isError) {
+      const { saver } = await getSettings($)
+      const result = out.result as { stdout?: unknown; isImage?: unknown } | undefined
+      if ((saver === 'balance' || saver === 'strict') && typeof result?.stdout === 'string' && !result.isImage && result.stdout.length > OUTPUT_MAX[saver]) {
+        const stdout = clipOutput(result.stdout, OUTPUT_MAX[saver])
+        await countTrimmed($, result.stdout.length - stdout.length)
+        return { result: { ...result, stdout }, ...(out.context ? { context: out.context } : {}) } as typeof out
+      }
+    }
     return out
   })
 
@@ -875,6 +931,9 @@ export const register: Register = on => {
       const at = await $.clock.now()
       const [p, r] = [await read($, plan), await read($, run)]
       await refresh($)
+      const { context } = await $.session.usage()
+      const size = context.tokens ?? 0
+      if (size >= BIG_CONTEXT && (await getSettings($)).saver !== 'off') $.ui.toast(say(`Chat ini ±${Math.round(size / 1000)} ribu token, dikirim ulang di tiap langkah. Ganti tugas? Ketik /clear dulu.`, `This chat is ±${Math.round(size / 1000)}k tokens, sent again at every step. New task? Type /clear first.`))
       const c = await read($, cost)
       const usd = c.session !== null && c.turnStart !== null && c.session >= c.turnStart ? c.session - c.turnStart : null
       if (p?.task && r && r.endedAt === null && p.at >= r.startedAt) {
@@ -1382,10 +1441,11 @@ export const register: Register = on => {
     const hiddenAt = (x: Saver) => hiddenServers(groups, x, kept.mcpUse, kept.mcpKeep, t)
     const weight = (list: ToolGroup[]) => list.reduce((n, g) => n + g.tokens, 0)
     const count = (n: number) => n.toLocaleString(lang === 'id' ? 'id-ID' : 'en-US')
+    const cut = await read($, trimmed)
     const SAVER_TEXT = {
       low: ['Low', say('Jawaban tanpa basa-basi. Konektor kembar disembunyikan.', 'Answers without small talk. Second copies of a connector are hidden.'), say('Akibat: hampir tidak terasa.', 'Cost to you: hardly noticeable.')],
-      balance: ['Balance', say('Jawaban pendek, kode sekecil mungkin. Konektor besar yang 14 hari tidak dipakai disembunyikan.', 'Short answers, the smallest code. Large connectors unused for 14 days are hidden.'), say('Akibat: penjelasan lebih sedikit, dan konektor tersembunyi harus dinyalakan dulu sebelum dipakai.', 'Cost to you: less explanation, and a hidden connector must be turned on before use.')],
-      strict: ['Strict', say('Jawaban sangat singkat. Semua konektor yang 7 hari tidak dipakai disembunyikan.', 'Very terse answers. Every connector unused for 7 days is hidden.'), say('Akibat: tanpa penjelasan, pilihan lain, atau subagen. Salah paham lebih mungkin, jadi tulis tugas dengan jelas.', 'Cost to you: no explanations, alternatives or subagents. Misunderstandings are likelier, so write the task clearly.')],
+      balance: ['Balance', say('Jawaban pendek, kode sekecil mungkin. Konektor besar yang 14 hari tidak dipakai disembunyikan, daftar skill dan output panjang diringkas.', 'Short answers, the smallest code. Large connectors unused for 14 days are hidden; skill lists and long output are shortened.'), say('Akibat: penjelasan lebih sedikit, dan konektor tersembunyi harus dinyalakan dulu sebelum dipakai.', 'Cost to you: less explanation, and a hidden connector must be turned on before use.')],
+      strict: ['Strict', say('Jawaban sangat singkat. Semua konektor yang 7 hari tidak dipakai disembunyikan, daftar skill dan output perintah dipotong pendek.', 'Very terse answers. Every connector unused for 7 days is hidden; skill lists and command output are cut short.'), say('Akibat: tanpa penjelasan, pilihan lain, atau subagen. Salah paham lebih mungkin, jadi tulis tugas dengan jelas.', 'Cost to you: no explanations, alternatives or subagents. Misunderstandings are likelier, so write the task clearly.')],
     } as const
 
     return (
@@ -1445,6 +1505,7 @@ export const register: Register = on => {
                   </Box>
                   <Text>{say('Hemat sekitar ', 'Saves about ')}<Text bold weight="semibold">{`${count(least * 100)}–${count(most * 100)}`}</Text>{say(' dari tiap 10.000 token jawaban', ' of every 10,000 answer tokens')}</Text>
                   {gone.length > 0 && <Text>{say('Konteks lebih ringan sekitar ', 'Context lighter by about ')}<Text bold weight="semibold">{count(weight(gone))}</Text>{say(` token, ${gone.length} konektor disembunyikan`, ` tokens, connectors hidden: ${gone.length}`)}</Text>}
+                  {isOn && cut > 0 && <Text>{say('Sudah dipangkas dari konteks sesi ini ', 'Already cut from this session\'s context ')}<Text bold weight="semibold" color="success">±{count(cut)}</Text>{say(' token', ' tokens')}</Text>}
                   <Text size="footnote" dimColor>{does} {effect}</Text>
                 </Box>
               )
@@ -1459,7 +1520,7 @@ export const register: Register = on => {
             {level !== 'off' && kept.mcpKeep.length > 0 && (
               <Box flexWrap="wrap" gap={isTerminal ? 1 : 0.5}>{groups.filter(g => kept.mcpKeep.includes(g.server)).map(g => <Button key={`mcp-off-${g.server}`} label={`✓ ${serverName(g)}`} onPress={() => keepServer($, g.server, false)} />)}</Box>
             )}
-            <Text size="footnote" dimColor>{say('Angka jawaban adalah perkiraan, bukan ukuran di komputer ini. Berlaku mulai pesan berikutnya; paling hemat diganti di awal sesi baru, karena mengganti di tengah sesi membuat konteks dikirim ulang penuh sekali.', 'Answer figures are estimates, not measured on this computer. Works from the next message; switch at the start of a session, because a change midway sends the whole context again once.')}</Text>
+            <Text size="footnote" dimColor>{say('Terukur pada satu komputer dengan 34 server MCP: konteks awal sesi 73.700 token saat mati, 44.500 dengan Strict. Angka jawaban adalah perkiraan. Berlaku mulai pesan berikutnya; paling hemat diganti di awal sesi baru, karena mengganti di tengah sesi membuat konteks dikirim ulang penuh sekali.', 'Measured on one computer with 34 MCP servers: a session starts at 73,700 tokens when off, 44,500 in Strict. Answer figures are estimates. Works from the next message; switch at the start of a session, because a change midway sends the whole context again once.')}</Text>
           </Box>
         )}
 

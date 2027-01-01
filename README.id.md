@@ -124,7 +124,17 @@ Konteks yang lega berarti percakapan lebih panjang, lebih banyak file milikmu ya
 
 ## Mode hemat
 
-**Bikin limit lebih awet dengan satu tekan.** Pilih seberapa irit, dan tekan **Matikan** kapan saja. Jawaban 10.000 token menjadi:
+**Strict membuat awal sesi 36% lebih ringan.** Diukur di sesi Claude Code asli, pada komputer dengan 34 konektor (server MCP), daftar skill dan agen yang panjang, dan setelan asli pemiliknya:
+
+| Konteks yang dikirim di pesan pertama | Token | Dibanding mati |
+|---|---|---|
+| Mode hemat mati | 73.700 | |
+| **Strict** | **47.000** | **36% lebih sedikit** |
+| **Strict, tidak ada konektor yang dipakai 7 hari terakhir** | **44.500** | **40% lebih sedikit** |
+
+Bagian itu dikirim ulang di tiap langkah tugas, jadi hematnya berulang. Angkamu tergantung jumlah konektor, skill, dan agen yang terpasang, dan persentasenya mengecil saat percakapan makin panjang. Satu kali uji per kondisi, dengan Claude Haiku, 1 Januari 2027.
+
+Pilih seberapa irit, dan tekan **Matikan** kapan saja. Jawaban juga jadi lebih pendek. Jawaban 10.000 token menjadi:
 
 | Level | Perkiraan token yang tetap terpakai | Paling cocok untuk |
 |---|---|---|
@@ -138,14 +148,16 @@ Konteks yang lega berarti percakapan lebih panjang, lebih banyak file milikmu ya
 | Level | Yang berubah | Akibatnya |
 |---|---|---|
 | **Low** | Tanpa basa-basi. Konektor kembar disembunyikan. | Hampir tidak terasa |
-| **Balance** | Jawaban pendek, kode sekecil mungkin. Konektor besar yang 14 hari tidak dipakai disembunyikan. | Penjelasan lebih sedikit. Konektor tersembunyi harus dinyalakan dulu sebelum dipakai. |
-| **Strict** | Jawaban sangat singkat. Semua konektor yang 7 hari tidak dipakai disembunyikan. | Tanpa penjelasan, pilihan lain, atau subagen. Tulis tugas dengan jelas. |
+| **Balance** | Jawaban pendek, kode sekecil mungkin. Konektor besar yang 14 hari tidak dipakai disembunyikan. Keterangan skill dan agen serta output perintah yang panjang diringkas. | Penjelasan lebih sedikit. Konektor tersembunyi harus dinyalakan dulu sebelum dipakai. |
+| **Strict** | Jawaban sangat singkat. Semua konektor yang 7 hari tidak dipakai disembunyikan beserta petunjuknya. Keterangan skill dan agen dipotong jadi beberapa kata, output perintah jadi sekitar 8.000 karakter. | Tanpa penjelasan, pilihan lain, atau subagen. Tulis tugas dengan jelas, dan sebut skill yang kamu mau. |
 
-Yang penting tidak ikut dipendekkan: kode, perintah, teks error, peringatan keamanan, pemeriksaan input, dan tes selalu utuh.
+Claude diminta tidak pernah memendekkan kode, perintah, teks error, peringatan keamanan, pemeriksaan input, atau tes. Saat output perintah yang panjang dipotong, awal dan akhirnya tetap ada, ditambah baris di tengah yang menyebut masalah, sejauh muat.
+
+Begitu percakapan lewat 150.000 token, AIO menyarankan `/clear` untuk tugas berikutnya.
 
 Mode ini juga mencegah konektor (server MCP) menumpuk. Panel menampilkan setiap konektor yang disembunyikan beserta konteks yang dilegakan, dan satu tekan mengembalikannya.
 
-Rentangnya adalah perkiraan, disusun dari rata-rata hemat 45% yang dipublikasikan [Ponytail](https://github.com/DietrichGebert/ponytail) untuk aturan serupa.
+Rentang jawaban adalah perkiraan, disusun dari rata-rata hemat 45% yang dipublikasikan [Ponytail](https://github.com/DietrichGebert/ponytail) untuk aturan serupa.
 
 Ganti level di awal sesi. Kalau diganti di tengah, Claude membaca ulang seluruh percakapan satu kali.
 

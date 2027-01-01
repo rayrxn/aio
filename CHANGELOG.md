@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.2 (2027-01-01)
+
+- Strict now cuts the context itself: a session starts at 47,000 tokens instead of 73,700 on the computer it was measured on
+- Balance and Strict shorten skill and agent descriptions and long command output, and drop the instructions of hidden connectors
+- Fix: hidden connectors could come back after the app restarted
+- The panel shows how much was cut in this session, and suggests `/clear` past 150,000 tokens
+
 ## 1.2.1 (2027-01-01)
 
 - Saver mode card: one button for each level, more space, and savings on their own lines

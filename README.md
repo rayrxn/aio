@@ -124,7 +124,17 @@ More room in the context means longer conversations, more of your own files in v
 
 ## Saver mode
 
-**Make your limit last longer with one press.** Choose how far to go, and press **Turn off** whenever you like. An answer of 10,000 tokens becomes:
+**Strict starts a session 36% lighter.** Measured in real Claude Code sessions on a computer with 34 connectors (MCP servers), long skill and agent lists, and its owner's own settings:
+
+| Context sent with the first message | Tokens | Against off |
+|---|---|---|
+| Saver mode off | 73,700 | |
+| **Strict** | **47,000** | **36% less** |
+| **Strict, nothing used in the last 7 days** | **44,500** | **40% less** |
+
+That part is sent again at every step of a task, so the saving repeats each time. Your own figure depends on how many connectors, skills and agents you have, and the share gets smaller as a conversation grows. One run each, with Claude Haiku, on 2027-01-01.
+
+Choose how far to go, and press **Turn off** whenever you like. Answers get shorter too. An answer of 10,000 tokens becomes:
 
 | Level | Estimated tokens you still use | Best for |
 |---|---|---|
@@ -138,14 +148,16 @@ More room in the context means longer conversations, more of your own files in v
 | Level | What changes | What it costs you |
 |---|---|---|
 | **Low** | No small talk. Second copies of a connector are hidden. | Hardly noticeable |
-| **Balance** | Short answers, the smallest code that works. Large connectors unused for 14 days are hidden. | Less explanation. A hidden connector must be turned on before use. |
-| **Strict** | Very terse answers. Every connector unused for 7 days is hidden. | No explanations, alternatives or subagents. Write the task clearly. |
+| **Balance** | Short answers, the smallest code that works. Large connectors unused for 14 days are hidden. Skill and agent descriptions and long command output are shortened. | Less explanation. A hidden connector must be turned on before use. |
+| **Strict** | Very terse answers. Every connector unused for 7 days is hidden, with its instructions. Skill and agent descriptions are cut to a few words, command output to about 8,000 characters. | No explanations, alternatives or subagents. Write the task clearly, and name the skill you want. |
 
-Nothing important gets shorter: code, commands, error text, security warnings, input checks and tests always stay complete.
+Claude is told never to shorten code, commands, error text, security warnings, input checks or tests. When long command output is cut, its start and end stay, with lines from the middle that mention a problem, as far as they fit.
+
+Once a conversation passes 150,000 tokens, AIO suggests `/clear` for your next task.
 
 It also keeps connectors (MCP servers) from piling up. The panel lists each hidden one with the context it frees, and one press brings it back.
 
-The ranges are estimates, built around the 45% average output saving that [Ponytail](https://github.com/DietrichGebert/ponytail) published for similar rules.
+The answer ranges are estimates, built around the 45% average output saving that [Ponytail](https://github.com/DietrichGebert/ponytail) published for similar rules.
 
 Switch at the start of a session. A change midway makes Claude read the whole conversation again once.
 

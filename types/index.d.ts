@@ -41,6 +41,7 @@ declare module 'claude-code' {
       servers: Shaped<string[]>
       tools: Shaped<ToolGroup[]>
       idea: Shaped<string>
+      trimmed: Shaped<number>
       parts: Shaped<{ name: string; tokens: number }[]>
     }
   }
